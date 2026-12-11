@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -40,7 +40,7 @@
       <!-- SAĞ: AYARLAR VE KONTROL (Scrollsuz, Mobilde Gizli) -->
       <aside id="settings-panel" class="panel-box settings-panel">
 
-        <!-- 1. Sistem Durumu / Canlı Yüzdelik Bar -->
+        <!-- 1. Sistem Durumu / Canlı Mavi Yüzdelik Bar -->
         <button id="btn-system-status" class="status-btn status-active" type="button">
           <span id="status-progress-fill" class="status-progress-fill"></span>
           <span id="status-btn-label" class="status-btn-label">Sistem Aktif</span>
@@ -74,11 +74,11 @@
           </button>
         </div>
 
-        <!-- 4. Kredi Kutusu (Başlıksız: Solda Serper/Groq alt alta, Sağda Yenile ve ?) -->
+        <!-- 4. Kredi Kutusu (Çizime Birebir: Solda Serper/Groq alt alta, Sağda Yenile/? alt alta) -->
         <div class="inner-box credits-box">
           <div class="credits-left">
-            <div class="credit-row"><span>Serper:</span> <strong id="credit-serper">...</strong></div>
-            <div class="credit-row"><span>Groq:</span> <strong id="credit-groq">...</strong></div>
+            <div class="credit-row"><span>Serper:</span><strong id="credit-serper">...</strong></div>
+            <div class="credit-row"><span>Groq:</span><strong id="credit-groq">...</strong></div>
           </div>
           <div class="credits-right">
             <button id="btn-refresh-tokens" class="outline-gray-btn mini-gray-btn" type="button">↻ Yenile</button>
@@ -97,7 +97,7 @@
           <button id="btn-go-all-logs" class="outline-gray-btn" type="button">Loglar</button>
         </div>
 
-        <!-- 7. Oto Tarama | Manuel Arama | Test (Sol ve Sağ Birebir Eşit) -->
+        <!-- 7. Oto Tarama | Manuel Arama (Tararken Kırmızı İptal) | Test -->
         <div class="actions-row">
           <button id="btn-open-autoscan" class="outline-gray-btn" type="button">Oto Tarama</button>
           <button id="btn-manual-scan" class="outline-yellow-btn" type="button">Manuel Arama</button>
@@ -135,6 +135,14 @@
           <option value="score_desc">Puan (Yüksek → Düşük)</option>
           <option value="score_asc">Puan (Düşük → Yüksek)</option>
         </select>
+
+        <!-- Durum Filtresi: Tümü / Başvurduklarım / Boşverdiklerim -->
+        <div class="status-filter-group">
+          <button class="status-tab-btn active" data-status-filter="all" type="button">Tümü</button>
+          <button class="status-tab-btn tab-applied" data-status-filter="applied" type="button">Başvurduklarım</button>
+          <button class="status-tab-btn tab-dismissed" data-status-filter="dismissed" type="button">Boşverdiklerim</button>
+        </div>
+
         <label class="checkbox-label">
           <input type="checkbox" id="chk-block-deleted" checked />
           <span>Silinen ilanları getirme</span>
@@ -251,6 +259,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

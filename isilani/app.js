@@ -52,6 +52,7 @@ const state = {
   settings: null,
   dashboardJobs: [],
   allJobs: [],
+  allJobsStatusFilter: "all",
   logs: [],
   allLogs: [],
   approvedKeywords: [],
@@ -82,27 +83,36 @@ async function logPanelAction(moduleName, message, level = "info") {
   } catch (_) {}
 }
 
-async function copyToClipboardSafe(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (_) {}
-  }
+/**
+ * Firefox ve Chrome uyumlu, kullanıcı tıklamasını kaybetmeyen kopyalama.
+ * Önce senkron execCommand dener; olmazsa Clipboard API'ye geçer.
+ */
+function copyTextReliable(text) {
+  let syncOk = false;
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
+    ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
+    ta.style.top = "0";
     ta.style.left = "-9999px";
+    ta.style.opacity = "0";
     document.body.appendChild(ta);
     ta.focus();
     ta.select();
-    const ok = document.execCommand("copy");
+    ta.setSelectionRange(0, text.length);
+    syncOk = document.execCommand("copy");
     document.body.removeChild(ta);
-    return ok;
   } catch (_) {
-    return false;
+    syncOk = false;
   }
+
+  if (syncOk) return Promise.resolve(true);
+
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
+  }
+  return Promise.resolve(false);
 }
 
 function formatDateTR(isoStr) {
@@ -283,12 +293,30 @@ async function refreshTokensFromWorker(silent = false) {
   }
 }
 
-function setAllControlsLocked(locked) {
+function applyScanningLockUI(isRunning) {
   const panel = $("settings-panel");
   if (!panel) return;
+  const scanBtn = $("btn-manual-scan");
+
   panel.querySelectorAll("button, input").forEach((el) => {
-    el.disabled = locked;
+    if (el.id === "btn-manual-scan") {
+      el.disabled = false;
+    } else if (el.id === "btn-system-status") {
+      el.disabled = isRunning;
+    } else {
+      el.disabled = isRunning;
+    }
   });
+
+  if (isRunning) {
+    scanBtn.textContent = "İptal";
+    scanBtn.classList.remove("outline-yellow-btn");
+    scanBtn.classList.add("cancel-scan-btn");
+  } else {
+    scanBtn.textContent = "Manuel Arama";
+    scanBtn.classList.remove("cancel-scan-btn");
+    scanBtn.classList.add("outline-yellow-btn");
+  }
 }
 
 async function loadSettings() {
@@ -306,7 +334,7 @@ async function loadSettings() {
   statusBtn.classList.remove("status-active", "status-inactive", "status-error", "status-running");
   if (isRunning) {
     statusBtn.classList.add("status-running");
-    fillEl.style.width = `${progress}%`;
+    fillEl.style.width = `${Math.max(5, progress)}%`;
     labelEl.textContent = `%${progress}`;
   } else {
     fillEl.style.width = "0%";
@@ -350,8 +378,7 @@ async function loadSettings() {
       : Math.max(0, 2500 - usedTotal);
   $("credit-serper").textContent = `${serperLeft}/2500`;
 
-  $("btn-manual-scan").textContent = isRunning ? "Aranıyor..." : "Manuel Arama";
-  setAllControlsLocked(isRunning);
+  applyScanningLockUI(isRunning);
 }
 
 async function loadDashboardJobs() {
@@ -491,7 +518,7 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
     .join("");
 }
 
-async function handleJobCardClick(e) {
+function handleJobCardClick(e) {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const action = btn.dataset.action;
@@ -504,32 +531,44 @@ async function handleJobCardClick(e) {
       showToast("İlan bilgisi bulunamadı.");
       return;
     }
-    const ok = await copyToClipboardSafe(buildGeminiCopyText(job));
-    if (ok) {
-      showToast("Gemini için ilan özeti panoya kopyalandı.");
-      await logPanelAction("Panel", `İlan özeti panoya kopyalandı: ${job.title} (${job.company_name}).`, "info");
-    } else {
-      showToast("Tarayıcı kopyalamayı engelledi.");
-    }
+    copyTextReliable(buildGeminiCopyText(job)).then((ok) => {
+      if (ok) {
+        showToast("Gemini için ilan özeti panoya kopyalandı.");
+        logPanelAction("Panel", `İlan özeti kopyalandı: ${job.title} (${job.company_name}).`, "info");
+      } else {
+        showToast("Tarayıcı kopyalamayı engelledi.");
+      }
+    });
     return;
   }
 
   if (action === "apply" || action === "dismiss") {
     const newStatus = action === "apply" ? "applied" : "dismissed";
-    const { error } = await sb.from("jobs").update({ status: newStatus }).eq("id", job ? job.id : rawId);
-    if (!error) {
-      const label = action === "apply" ? "Başvuruldu" : "Boşverildi";
-      showToast(`${label} olarak işaretlendi.`);
-      await logPanelAction(
-        "Panel",
-        `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
-        "info"
-      );
-      await loadDashboardJobs();
-      if (!$("view-all-jobs").classList.contains("hidden")) {
-        await loadAllJobsAndRender();
-      }
-    }
+    const label = action === "apply" ? "Başvuruldu" : "Boşverildi";
+
+    // Ana ekrandan anında kaldır (bekletmeden)
+    state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== rawId);
+    renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
+
+    sb.from("jobs")
+      .update({ status: newStatus })
+      .eq("id", job ? job.id : rawId)
+      .then(async ({ error }) => {
+        if (!error) {
+          showToast(`${label} olarak işaretlendi.`);
+          await logPanelAction(
+            "Panel",
+            `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
+            "info"
+          );
+          if (!$("view-all-jobs").classList.contains("hidden")) {
+            await loadAllJobsAndRender();
+          }
+        } else {
+          showToast(`Durum güncellenemedi: ${error.message}`);
+          await loadDashboardJobs();
+        }
+      });
   }
 }
 
@@ -598,7 +637,7 @@ $("btn-telegram-test").addEventListener("click", async () => {
       showToast("Telegram test mesajı gönderildi.");
       await loadLogs();
     } else {
-      const errMsg = data.error || `Worker HTTP ${resp.status} (Worker güncellenmemiş olabilir)`;
+      const errMsg = data.error || `Worker HTTP ${resp.status}`;
       await logPanelAction("Telegram", `Test mesajı başarısız: ${errMsg}`, "error");
       showToast(errMsg);
     }
@@ -723,13 +762,13 @@ $("btn-save-autoscan").addEventListener("click", async () => {
   }
 });
 
-/* ==================== MANUEL ARAMA & TEST TETİKLEYİCİ ==================== */
+/* ==================== MANUEL ARAMA / İPTAL / TEST ==================== */
 async function triggerWorkflow(mode) {
   if (!state.session) return;
   const label = mode === "test" ? "Sistem Testi" : "Manuel Arama";
   showToast(`${label} tetikleniyor...`);
   state.userScrolledLogsUp = false;
-  setAllControlsLocked(true);
+  applyScanningLockUI(true);
 
   try {
     const resp = await fetch(`${WORKER_URL}/trigger`, {
@@ -742,7 +781,7 @@ async function triggerWorkflow(mode) {
     });
     const data = await resp.json();
     if (!resp.ok || !data.ok) {
-      setAllControlsLocked(false);
+      applyScanningLockUI(false);
       await logPanelAction("Panel", `${label} tetikleme hatası: ${data.error || resp.status}`, "error");
       showToast(data.error || "Tetikleme başarısız.");
     } else {
@@ -750,13 +789,44 @@ async function triggerWorkflow(mode) {
       await refreshAll();
     }
   } catch (err) {
-    setAllControlsLocked(false);
+    applyScanningLockUI(false);
     await logPanelAction("Panel", `${label} bağlantı hatası: ${err.message}`, "error");
     showToast(`Bağlantı hatası: ${err.message}`);
   }
 }
 
-$("btn-manual-scan").addEventListener("click", () => triggerWorkflow("manual"));
+async function cancelRunningScan() {
+  if (!state.session) return;
+  const scanBtn = $("btn-manual-scan");
+  scanBtn.disabled = true;
+  scanBtn.textContent = "İptal ediliyor...";
+  try {
+    const resp = await fetch(`${WORKER_URL}/cancel`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${state.session.access_token}` },
+    });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      showToast("Tarama iptal edildi.");
+      await refreshAll();
+    } else {
+      showToast(data.error || "İptal isteği başarısız.");
+      await loadSettings();
+    }
+  } catch (err) {
+    showToast(`İptal hatası: ${err.message}`);
+    await loadSettings();
+  }
+}
+
+$("btn-manual-scan").addEventListener("click", () => {
+  if (state.settings && state.settings.is_running) {
+    cancelRunningScan();
+  } else {
+    triggerWorkflow("manual");
+  }
+});
+
 $("btn-run-test").addEventListener("click", () => triggerWorkflow("test"));
 
 /* ==================== TÜM İLANLAR & TÜM LOGLAR ==================== */
@@ -764,6 +834,15 @@ $("btn-go-all-jobs").addEventListener("click", () => switchView("all-jobs"));
 $("btn-go-all-logs").addEventListener("click", () => switchView("all-logs"));
 document.querySelectorAll(".back-home-btn").forEach((b) => {
   b.addEventListener("click", () => switchView("dashboard"));
+});
+
+document.querySelectorAll(".status-tab-btn").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    document.querySelectorAll(".status-tab-btn").forEach((b) => b.classList.remove("active"));
+    tabBtn.classList.add("active");
+    state.allJobsStatusFilter = tabBtn.dataset.statusFilter || "all";
+    applyAllJobsFilters();
+  });
 });
 
 async function loadAllJobsAndRender() {
@@ -791,8 +870,11 @@ function applyAllJobsFilters() {
   const q = ($("filter-search").value || "").trim().toLowerCase();
   const city = $("filter-city").value;
   const sort = $("filter-sort").value;
+  const statusFilter = state.allJobsStatusFilter || "all";
 
   let list = state.allJobs.filter((j) => {
+    if (statusFilter === "applied" && j.status !== "applied") return false;
+    if (statusFilter === "dismissed" && j.status !== "dismissed") return false;
     if (city && j.location !== city) return false;
     if (q) {
       const hay = `${j.title || ""} ${j.company_name || ""} ${j.location || ""}`.toLowerCase();
@@ -857,18 +939,16 @@ $("btn-delete-all-jobs").addEventListener("click", () => {
   openConfirm("Tüm İlanları Sil", `Listedeki ${allIds.length} ilanın tamamı silinsin mi?`, () => deleteJobsByIds(allIds));
 });
 
-/* ==================== SİSTEMİ SIFIRLA (FABRİKA AYARLARI) ==================== */
+/* ==================== SİSTEMİ SIFIRLA ==================== */
 $("btn-factory-reset").addEventListener("click", () => {
   openConfirm(
     "Sistemi Sıfırla",
-    "Tüm ilanlar, silinen ilan geçmişi temizlenecek; anahtar kelimeler ve sistem ayarları ilk günkü varsayılan haline döndürülecek. Onaylıyor musun?",
+    "Tüm ilanlar ve silinen geçmişi temizlenecek; anahtar kelimeler ve ayarlar ilk haline döndürülecek. Onaylıyor musun?",
     async () => {
       try {
-        // 1. İlanları ve silinen geçmişini temizle (baktığın ilanlar dahil her şey baştan gelir)
         await sb.from("jobs").delete().neq("job_hash", "__never__");
         await sb.from("deleted_jobs").delete().neq("job_hash", "__never__");
 
-        // 2. Onaylı ve yasaklı anahtar kelimeleri ilk haline döndür
         await sb.from("search_keywords").delete().neq("keyword", "__never__");
         await sb.from("search_keywords").insert(
           DEFAULT_APPROVED_KEYWORDS.map((k) => ({ ...k, is_active: true }))
@@ -877,7 +957,6 @@ $("btn-factory-reset").addEventListener("click", () => {
         await sb.from("blacklist_keywords").delete().neq("keyword", "__never__");
         await sb.from("blacklist_keywords").insert(DEFAULT_BLOCKED_KEYWORDS);
 
-        // 3. Ayarları ve günlük sayaçları varsayılana çek
         await sb
           .from("bot_settings")
           .update({
@@ -888,6 +967,7 @@ $("btn-factory-reset").addEventListener("click", () => {
             scans_per_day: 3,
             is_running: false,
             scan_progress: 0,
+            cancel_requested: false,
             last_status: "ok",
             last_auto_scan_at: null,
             last_sniper_date: null,
@@ -896,7 +976,7 @@ $("btn-factory-reset").addEventListener("click", () => {
 
         await logPanelAction(
           "System",
-          "=== SİSTEM FABRİKA AYARLARINA SIFIRLANDI (İlanlar, geçmiş, ayarlar ve anahtar kelimeler yenilendi) ===",
+          "=== SİSTEM FABRİKA AYARLARINA SIFIRLANDI ===",
           "warning"
         );
         showToast("Sistem ilk haline sıfırlandı!");
@@ -923,7 +1003,7 @@ async function loadAllLogsAndRender() {
   renderLogsBox($("all-logs-list"), state.allLogs, true);
 }
 
-$("btn-copy-5m-logs").addEventListener("click", async () => {
+$("btn-copy-5m-logs").addEventListener("click", () => {
   if (!state.allLogs.length) {
     showToast("Kopyalanacak log bulunamadı.");
     return;
@@ -939,14 +1019,16 @@ $("btn-copy-5m-logs").addEventListener("click", async () => {
   const text = recent
     .map((r) => `${formatDateTR(r.created_at)} [${r.module || "SYS"}] ${r.message || ""}`)
     .join("\n");
-  const ok = await copyToClipboardSafe(text);
-  if (ok) {
-    showToast(`${label} kopyalandı (${recent.length} satır).`);
-    await logPanelAction("Panel", `${label} panoya kopyalandı (${recent.length} satır).`, "info");
-    await loadAllLogsAndRender();
-  } else {
-    showToast("Panoya kopyalama başarısız.");
-  }
+
+  copyTextReliable(text).then(async (ok) => {
+    if (ok) {
+      showToast(`${label} kopyalandı (${recent.length} satır).`);
+      await logPanelAction("Panel", `${label} panoya kopyalandı (${recent.length} satır).`, "info");
+      await loadAllLogsAndRender();
+    } else {
+      showToast("Panoya kopyalama başarısız.");
+    }
+  });
 });
 
 $("btn-clear-logs").addEventListener("click", () => {
