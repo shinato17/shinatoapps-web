@@ -3,6 +3,48 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tIxGTY9z_odsz9Mx7godZw_w-a1aDVT
 const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.dev";
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 
+const DEFAULT_APPROVED_KEYWORDS = [
+  { keyword: "SAP", category: "erp" },
+  { keyword: "SAP Business One", category: "erp" },
+  { keyword: "ERP", category: "erp" },
+  { keyword: "Logo", category: "erp" },
+  { keyword: "Canias", category: "erp" },
+  { keyword: "IFS", category: "erp" },
+  { keyword: "Mikro", category: "erp" },
+  { keyword: "Odoo", category: "erp" },
+  { keyword: "Microsoft Dynamics", category: "erp" },
+  { keyword: "Nebim", category: "erp" },
+  { keyword: "Workcube", category: "erp" },
+  { keyword: "ERP Danışmanı", category: "role" },
+  { keyword: "İş Analisti", category: "role" },
+  { keyword: "BT İş Analisti", category: "role" },
+  { keyword: "Junior SAP", category: "role" },
+  { keyword: "Bilgi İşlem Uzmanı", category: "role" },
+  { keyword: "IT Uzman Yardımcısı", category: "role" },
+  { keyword: "ERP Uzmanı", category: "role" },
+  { keyword: "SAP Destek", category: "role" },
+  { keyword: "Uygulama Destek Uzmanı", category: "role" },
+];
+
+const DEFAULT_BLOCKED_KEYWORDS = [
+  { keyword: "Senior", scope: "title" },
+  { keyword: "Sr.", scope: "title" },
+  { keyword: "Kıdemli", scope: "title" },
+  { keyword: "Lead", scope: "title" },
+  { keyword: "Principal", scope: "title" },
+  { keyword: "Architect", scope: "title" },
+  { keyword: "Manager", scope: "title" },
+  { keyword: "Müdür", scope: "title" },
+  { keyword: "Director", scope: "title" },
+  { keyword: "Direktör", scope: "title" },
+  { keyword: "Team Lead", scope: "title" },
+  { keyword: "Takım Lideri", scope: "title" },
+  { keyword: "Yönetici", scope: "title" },
+  { keyword: "Head of", scope: "title" },
+  { keyword: "5+ yıl", scope: "title" },
+  { keyword: "Muhasebe Elemanı", scope: "title" },
+];
+
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const state = {
@@ -30,6 +72,37 @@ function showToast(msg, duration = 2600) {
   el.classList.remove("hidden");
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => el.classList.add("hidden"), duration);
+}
+
+async function logPanelAction(moduleName, message, level = "info") {
+  if (!state.session) return;
+  try {
+    await sb.from("system_logs").insert({ module: moduleName, message, level });
+    await loadLogs();
+  } catch (_) {}
+}
+
+async function copyToClipboardSafe(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) {
+    return false;
+  }
 }
 
 function formatDateTR(isoStr) {
@@ -88,7 +161,7 @@ function renderAutoScanPreview(scansPerDay) {
     `<div>X-Ray (LinkedIn Post / Kariyer / Youthall): ${xrayCreditsPerScan} kredi / tarama</div>`,
     `<div>Sniper (Türkiye SAP/Odoo/ERP Partner &amp; IT): ${sniperCreditsDay} kredi / gün</div>`,
     `<div>İK Radarı (7+ puanlı yeni firmalar): ~${hrCreditsPerScan} kredi / tarama (önbellekli)</div>`,
-    `<div>Groq AI Puanlama: ~1-3 istek / tarama (1.000/gün kota)</div>`,
+    `<div>Groq AI Puanlama: ~2-5 istek / tarama (1.000/gün kota)</div>`,
     `<div style="margin-top:4px;color:#FFC90E;font-weight:700;">Tahmini Günlük Tüketim: ~${estDailySerper} Serper kredisi</div>`,
   ].join("");
 
@@ -149,6 +222,7 @@ $("login-form").addEventListener("submit", async (e) => {
   }
   state.session = data.session;
   enterApp();
+  await logPanelAction("Panel", "Panele yetkili giriş yapıldı.", "info");
 });
 
 async function checkInitialSession() {
@@ -185,7 +259,7 @@ async function refreshTokensFromWorker(silent = false) {
   const btn = $("btn-refresh-tokens");
   if (btn) btn.disabled = true;
   try {
-    const resp = await fetch(`${WORKER_URL}/serper-balance`, {
+    const resp = await fetch(`${WORKER_URL}/serper-balance${silent ? "" : "?manual=1"}`, {
       headers: { Authorization: `Bearer ${state.session.access_token}` },
     });
     const data = await resp.json();
@@ -193,12 +267,28 @@ async function refreshTokensFromWorker(silent = false) {
       state.liveSerperBalance = data.balance;
     }
     await loadSettings();
-    if (!silent) showToast("Token bakiyeleri yenilendi.");
-  } catch (_) {
-    if (!silent) showToast("Token yenileme başarısız.");
+    if (!silent) {
+      const groqTxt = $("credit-groq").textContent;
+      const serperTxt = $("credit-serper").textContent;
+      await logPanelAction("Token", `Tokenler yenilendi -> Serper: ${serperTxt} | Groq: ${groqTxt}`, "success");
+      showToast("Token bakiyeleri yenilendi.");
+    }
+  } catch (err) {
+    if (!silent) {
+      await logPanelAction("Token", `Token yenileme hatası: ${err.message}`, "error");
+      showToast("Token yenileme başarısız.");
+    }
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn && !(state.settings && state.settings.is_running)) btn.disabled = false;
   }
+}
+
+function setAllControlsLocked(locked) {
+  const panel = $("settings-panel");
+  if (!panel) return;
+  panel.querySelectorAll("button, input").forEach((el) => {
+    el.disabled = locked;
+  });
 }
 
 async function loadSettings() {
@@ -207,19 +297,30 @@ async function loadSettings() {
   state.settings = data;
 
   const isRunning = Boolean(data.is_running);
+  const progress = Math.max(0, Math.min(100, Number(data.scan_progress ?? (isRunning ? 5 : 0))));
+
   const statusBtn = $("btn-system-status");
-  statusBtn.classList.remove("status-active", "status-inactive", "status-error");
-  if (data.last_status === "error") {
-    statusBtn.textContent = "Sorun Var!";
-    statusBtn.classList.add("status-error");
-  } else if (data.is_system_active) {
-    statusBtn.textContent = "Sistem Aktif";
-    statusBtn.classList.add("status-active");
+  const fillEl = $("status-progress-fill");
+  const labelEl = $("status-btn-label");
+
+  statusBtn.classList.remove("status-active", "status-inactive", "status-error", "status-running");
+  if (isRunning) {
+    statusBtn.classList.add("status-running");
+    fillEl.style.width = `${progress}%`;
+    labelEl.textContent = `%${progress}`;
   } else {
-    statusBtn.textContent = "Sistem Kapalı";
-    statusBtn.classList.add("status-inactive");
+    fillEl.style.width = "0%";
+    if (data.last_status === "error") {
+      labelEl.textContent = "Sorun Var!";
+      statusBtn.classList.add("status-error");
+    } else if (data.is_system_active) {
+      labelEl.textContent = "Sistem Aktif";
+      statusBtn.classList.add("status-active");
+    } else {
+      labelEl.textContent = "Sistem Kapalı";
+      statusBtn.classList.add("status-inactive");
+    }
   }
-  statusBtn.disabled = isRunning;
 
   const pScore = Number(data.min_panel_score ?? 1);
   const tScore = Number(data.min_telegram_score ?? 5);
@@ -250,8 +351,7 @@ async function loadSettings() {
   $("credit-serper").textContent = `${serperLeft}/2500`;
 
   $("btn-manual-scan").textContent = isRunning ? "Aranıyor..." : "Manuel Arama";
-  $("btn-manual-scan").disabled = isRunning;
-  $("btn-run-test").disabled = isRunning;
+  setAllControlsLocked(isRunning);
 }
 
 async function loadDashboardJobs() {
@@ -309,8 +409,8 @@ $("live-logs-box").addEventListener("scroll", () => {
 
 /* ==================== İLAN KARTLARI ==================== */
 function buildGeminiCopyText(job) {
-  const hrList = Array.isArray(job.hr_contacts)
-    ? job.hr_contacts.map((c) => `${c.name} (${c.role}) - ${c.url}`).join(" | ")
+  const hrList = Array.isArray(job.hr_contacts) && job.hr_contacts.length
+    ? job.hr_contacts.map((c) => `${c.name}${c.role ? ` | ${c.role}` : ""} (${c.url})`).join(" ; ")
     : "Yok";
   return [
     `Pozisyon: ${job.title}`,
@@ -318,9 +418,9 @@ function buildGeminiCopyText(job) {
     `Şehir: ${job.location}`,
     `Uyum Puanı: ${job.ai_score}/10 (${job.erp_type || "ERP"})`,
     `Başvuru: ${job.apply_method === "E-posta" && job.apply_email ? job.apply_email : job.url}`,
-    `İK / Yetkili: ${hrList || "Yok"}`,
+    `İK / Yetkili: ${hrList}`,
     `Özet: ${job.ai_reason || ""} ${job.raw_summary || ""}`.trim(),
-    `Görev: Bu ilana ve aday profilime (YBS mezunu, 70 gün SAP Business One stajı, T-SQL, Python, Excel VBA) uygun kısa ve net bir başvuru mesajı/mail taslağı hazırla.`,
+    `Görev: Bu ilana ve profilime (YBS mezunu, 70 gün SAP Business One stajı, T-SQL, Python, Excel VBA) uygun kısa ve net bir başvuru mesajı/mail taslağı hazırla.`,
   ].join("\n");
 }
 
@@ -332,13 +432,14 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
 
   container.innerHTML = jobsArr
     .map((job) => {
+      const jobIdStr = escapeHtml(String(job.id));
       const hrArr = Array.isArray(job.hr_contacts) ? job.hr_contacts : [];
       const hrHtml = hrArr
         .slice(0, 3)
-        .map(
-          (c) =>
-            `<a class="hr-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">👤 ${escapeHtml(c.name)}</a>`
-        )
+        .map((c) => {
+          const rolePart = c.role ? ` | ${escapeHtml(c.role)}` : "";
+          return `<a class="hr-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">👤 ${escapeHtml(c.name)}${rolePart}</a>`;
+        })
         .join("");
 
       const statusBadge =
@@ -351,11 +452,11 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
           : "";
 
       const checkboxHtml = opts.selectable
-        ? `<input type="checkbox" class="job-checkbox" data-job-id="${job.id}" />`
+        ? `<input type="checkbox" class="job-checkbox" data-job-id="${jobIdStr}" />`
         : "";
 
       return `
-        <article class="job-card" data-id="${job.id}">
+        <article class="job-card" data-id="${jobIdStr}">
           <div class="job-card-top">
             <div class="job-left">
               <div class="job-select-wrap">
@@ -370,8 +471,8 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               <div class="job-date">${formatDateTR(job.created_at)}</div>
               <div class="job-actions">
                 <a class="btn-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
-                <button class="btn-apply" data-action="apply" data-id="${job.id}" type="button">Başvurdum</button>
-                <button class="btn-dismiss" data-action="dismiss" data-id="${job.id}" type="button">Boşverdim</button>
+                <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
+                <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
               </div>
             </div>
           </div>
@@ -382,7 +483,7 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
             <span>${escapeHtml(job.erp_type || "ERP")} • ${escapeHtml(job.source || "")}</span>
             ${job.apply_email ? `<span>✉️ ${escapeHtml(job.apply_email)}</span>` : ""}
             ${hrHtml}
-            <button class="btn-copy" data-action="copy" data-id="${job.id}" type="button">📋 Kopyala</button>
+            <button class="btn-copy" data-action="copy" data-id="${jobIdStr}" type="button">📋 Kopyala</button>
           </div>
         </article>
       `;
@@ -394,25 +495,36 @@ async function handleJobCardClick(e) {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const action = btn.dataset.action;
-  const jobId = Number(btn.dataset.id);
+  const rawId = String(btn.dataset.id);
   const allKnown = [...state.dashboardJobs, ...state.allJobs];
-  const job = allKnown.find((j) => Number(j.id) === jobId);
+  const job = allKnown.find((j) => String(j.id) === rawId);
 
-  if (action === "copy" && job) {
-    try {
-      await navigator.clipboard.writeText(buildGeminiCopyText(job));
+  if (action === "copy") {
+    if (!job) {
+      showToast("İlan bilgisi bulunamadı.");
+      return;
+    }
+    const ok = await copyToClipboardSafe(buildGeminiCopyText(job));
+    if (ok) {
       showToast("Gemini için ilan özeti panoya kopyalandı.");
-    } catch (_) {
-      showToast("Kopyalama başarısız oldu.");
+      await logPanelAction("Panel", `İlan özeti panoya kopyalandı: ${job.title} (${job.company_name}).`, "info");
+    } else {
+      showToast("Tarayıcı kopyalamayı engelledi.");
     }
     return;
   }
 
   if (action === "apply" || action === "dismiss") {
     const newStatus = action === "apply" ? "applied" : "dismissed";
-    const { error } = await sb.from("jobs").update({ status: newStatus }).eq("id", jobId);
+    const { error } = await sb.from("jobs").update({ status: newStatus }).eq("id", job ? job.id : rawId);
     if (!error) {
-      showToast(action === "apply" ? "Başvuruldu olarak işaretlendi." : "Boşverildi olarak işaretlendi.");
+      const label = action === "apply" ? "Başvuruldu" : "Boşverildi";
+      showToast(`${label} olarak işaretlendi.`);
+      await logPanelAction(
+        "Panel",
+        `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
+        "info"
+      );
       await loadDashboardJobs();
       if (!$("view-all-jobs").classList.contains("hidden")) {
         await loadAllJobsAndRender();
@@ -429,9 +541,11 @@ $("btn-system-status").addEventListener("click", async () => {
   if (!state.settings || state.settings.is_running) return;
   if (state.settings.last_status === "error") {
     await sb.from("bot_settings").update({ last_status: "ok", is_system_active: true }).eq("id", 1);
+    await logPanelAction("Panel", "Hata durumu temizlendi, sistem tekrar AKTİF yapıldı.", "success");
   } else {
     const nextVal = !state.settings.is_system_active;
     await sb.from("bot_settings").update({ is_system_active: nextVal }).eq("id", 1);
+    await logPanelAction("Panel", `Sistem durumu değiştirildi: ${nextVal ? "AKTİF" : "KAPALI"}.`, "info");
   }
   await loadSettings();
 });
@@ -442,6 +556,7 @@ $("slider-panel-score").addEventListener("input", (e) => {
 $("slider-panel-score").addEventListener("change", async (e) => {
   const val = Number(e.target.value);
   await sb.from("bot_settings").update({ min_panel_score: val }).eq("id", 1);
+  await logPanelAction("Panel", `Listeleme puanı güncellendi: ${val}/10 ve üzeri.`, "info");
   await loadSettings();
   await loadDashboardJobs();
 });
@@ -452,37 +567,46 @@ $("slider-tg-score").addEventListener("input", (e) => {
 $("slider-tg-score").addEventListener("change", async (e) => {
   const val = Number(e.target.value);
   await sb.from("bot_settings").update({ min_telegram_score: val }).eq("id", 1);
+  await logPanelAction("Panel", `Telegram bildirim puanı güncellendi: ${val}/10 ve üzeri.`, "info");
   await loadSettings();
 });
 
 $("btn-telegram-toggle").addEventListener("click", async () => {
-  if (!state.settings) return;
+  if (!state.settings || state.settings.is_running) return;
   const nextVal = !state.settings.telegram_enabled;
   await sb.from("bot_settings").update({ telegram_enabled: nextVal }).eq("id", 1);
+  await logPanelAction("Telegram", `Telegram bağlantısı panelden ${nextVal ? "AKTİF" : "PASİF"} yapıldı.`, "info");
   await loadSettings();
   showToast(nextVal ? "Telegram bağlantısı AKTİF." : "Telegram bağlantısı PASİF.");
 });
 
 $("btn-telegram-test").addEventListener("click", async () => {
-  if (!state.session) return;
+  if (!state.session || (state.settings && state.settings.is_running)) return;
   const btn = $("btn-telegram-test");
   btn.disabled = true;
+  await logPanelAction("Telegram", "Telegram test mesajı gönderiliyor...", "info");
   try {
     const resp = await fetch(`${WORKER_URL}/telegram-test`, {
       method: "POST",
       headers: { Authorization: `Bearer ${state.session.access_token}` },
     });
-    const data = await resp.json();
+    const text = await resp.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch (_) {}
+
     if (resp.ok && data.ok) {
       showToast("Telegram test mesajı gönderildi.");
       await loadLogs();
     } else {
-      showToast(data.error || "Test mesajı gönderilemedi.");
+      const errMsg = data.error || `Worker HTTP ${resp.status} (Worker güncellenmemiş olabilir)`;
+      await logPanelAction("Telegram", `Test mesajı başarısız: ${errMsg}`, "error");
+      showToast(errMsg);
     }
   } catch (err) {
+    await logPanelAction("Telegram", `Test mesajı bağlantı hatası: ${err.message}`, "error");
     showToast(`Bağlantı hatası: ${err.message}`);
   } finally {
-    btn.disabled = false;
+    if (!(state.settings && state.settings.is_running)) btn.disabled = false;
   }
 });
 
@@ -512,7 +636,7 @@ async function loadKeywordsModalData() {
       (k) => `
       <span class="kw-chip kw-chip-green">
         ${escapeHtml(k.keyword)}
-        <button data-del-kw="${k.id}" type="button" title="Sil">✕</button>
+        <button data-del-kw="${escapeHtml(String(k.id))}" data-kw-text="${escapeHtml(k.keyword)}" type="button" title="Sil">✕</button>
       </span>
     `
     )
@@ -523,7 +647,7 @@ async function loadKeywordsModalData() {
       (b) => `
       <span class="kw-chip kw-chip-red">
         ${escapeHtml(b.keyword)} ${b.scope === "company" ? "(Firma)" : ""}
-        <button data-del-bl="${b.id}" type="button" title="Sil">✕</button>
+        <button data-del-bl="${escapeHtml(String(b.id))}" data-bl-text="${escapeHtml(b.keyword)}" type="button" title="Sil">✕</button>
       </span>
     `
     )
@@ -539,6 +663,7 @@ $("btn-add-approved-kw").addEventListener("click", async () => {
   if (!error) {
     $("input-approved-kw").value = "";
     await loadKeywordsModalData();
+    await logPanelAction("Kelime", `Onaylı arama kelimesi eklendi: "${val}".`, "success");
     showToast("Onaylı kelime eklendi.");
   }
 });
@@ -546,8 +671,10 @@ $("btn-add-approved-kw").addEventListener("click", async () => {
 $("approved-kw-list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-del-kw]");
   if (!btn) return;
-  await sb.from("search_keywords").delete().eq("id", Number(btn.dataset.delKw));
+  const kwText = btn.dataset.kwText || "";
+  await sb.from("search_keywords").delete().eq("id", btn.dataset.delKw);
   await loadKeywordsModalData();
+  await logPanelAction("Kelime", `Onaylı arama kelimesi silindi: "${kwText}".`, "info");
 });
 
 $("btn-add-blocked-kw").addEventListener("click", async () => {
@@ -558,6 +685,7 @@ $("btn-add-blocked-kw").addEventListener("click", async () => {
   if (!error) {
     $("input-blocked-kw").value = "";
     await loadKeywordsModalData();
+    await logPanelAction("Kelime", `Yasaklı kelime eklendi (${scope}): "${val}".`, "warning");
     showToast("Yasaklı kelime eklendi.");
   }
 });
@@ -565,8 +693,10 @@ $("btn-add-blocked-kw").addEventListener("click", async () => {
 $("blocked-kw-list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-del-bl]");
   if (!btn) return;
-  await sb.from("blacklist_keywords").delete().eq("id", Number(btn.dataset.delBl));
+  const blText = btn.dataset.blText || "";
+  await sb.from("blacklist_keywords").delete().eq("id", btn.dataset.delBl);
   await loadKeywordsModalData();
+  await logPanelAction("Kelime", `Yasaklı kelime silindi: "${blText}".`, "info");
 });
 
 /* ==================== OTO TARAMA POP-UP ==================== */
@@ -586,6 +716,8 @@ $("btn-save-autoscan").addEventListener("click", async () => {
   const { error } = await sb.from("bot_settings").update({ scans_per_day: val }).eq("id", 1);
   if (!error) {
     $("modal-autoscan").classList.add("hidden");
+    const slots = computeSlotsPreview(val).join(", ");
+    await logPanelAction("Panel", `Oto tarama güncellendi: Günde ${val} kez [${slots}].`, "success");
     await loadSettings();
     showToast(`Oto tarama günlük ${val} kez olarak kaydedildi.`);
   }
@@ -597,6 +729,7 @@ async function triggerWorkflow(mode) {
   const label = mode === "test" ? "Sistem Testi" : "Manuel Arama";
   showToast(`${label} tetikleniyor...`);
   state.userScrolledLogsUp = false;
+  setAllControlsLocked(true);
 
   try {
     const resp = await fetch(`${WORKER_URL}/trigger`, {
@@ -609,12 +742,16 @@ async function triggerWorkflow(mode) {
     });
     const data = await resp.json();
     if (!resp.ok || !data.ok) {
+      setAllControlsLocked(false);
+      await logPanelAction("Panel", `${label} tetikleme hatası: ${data.error || resp.status}`, "error");
       showToast(data.error || "Tetikleme başarısız.");
     } else {
       showToast(`${label} başlatıldı, loglar akıyor.`);
       await refreshAll();
     }
   } catch (err) {
+    setAllControlsLocked(false);
+    await logPanelAction("Panel", `${label} bağlantı hatası: ${err.message}`, "error");
     showToast(`Bağlantı hatası: ${err.message}`);
   }
 }
@@ -678,10 +815,12 @@ $("filter-search").addEventListener("input", applyAllJobsFilters);
 $("filter-city").addEventListener("change", applyAllJobsFilters);
 $("filter-sort").addEventListener("change", applyAllJobsFilters);
 
-async function deleteJobsByIds(ids) {
-  if (!ids.length) return;
+async function deleteJobsByIds(rawIds) {
+  if (!rawIds.length) return;
   const blockForever = $("chk-block-deleted").checked;
-  const targetJobs = state.allJobs.filter((j) => ids.includes(Number(j.id)));
+  const idSet = new Set(rawIds.map(String));
+  const targetJobs = state.allJobs.filter((j) => idSet.has(String(j.id)));
+  const dbIds = targetJobs.map((j) => j.id);
 
   if (blockForever && targetJobs.length) {
     const hashes = targetJobs.map((j) => ({ job_hash: j.job_hash })).filter((x) => x.job_hash);
@@ -690,15 +829,20 @@ async function deleteJobsByIds(ids) {
     }
   }
 
-  await sb.from("jobs").delete().in("id", ids);
-  showToast(`${ids.length} ilan silindi${blockForever ? " (bir daha gelmeyecek)" : ""}.`);
+  await sb.from("jobs").delete().in("id", dbIds);
+  await logPanelAction(
+    "Panel",
+    `${dbIds.length} ilan silindi (${blockForever ? "kara listeye eklendi, tekrar gelmez" : "sonraki taramada tekrar gelebilir"}).`,
+    "warning"
+  );
+  showToast(`${dbIds.length} ilan silindi.`);
   await loadAllJobsAndRender();
   await loadDashboardJobs();
 }
 
 $("btn-delete-selected").addEventListener("click", () => {
-  const checked = Array.from(document.querySelectorAll("#all-jobs-list .job-checkbox:checked")).map((cb) =>
-    Number(cb.dataset.jobId)
+  const checked = Array.from(document.querySelectorAll("#all-jobs-list .job-checkbox:checked")).map(
+    (cb) => cb.dataset.jobId
   );
   if (!checked.length) {
     showToast("Önce silmek istediğin ilanları seç.");
@@ -708,9 +852,62 @@ $("btn-delete-selected").addEventListener("click", () => {
 });
 
 $("btn-delete-all-jobs").addEventListener("click", () => {
-  const allIds = state.allJobs.map((j) => Number(j.id));
+  const allIds = state.allJobs.map((j) => String(j.id));
   if (!allIds.length) return;
   openConfirm("Tüm İlanları Sil", `Listedeki ${allIds.length} ilanın tamamı silinsin mi?`, () => deleteJobsByIds(allIds));
+});
+
+/* ==================== SİSTEMİ SIFIRLA (FABRİKA AYARLARI) ==================== */
+$("btn-factory-reset").addEventListener("click", () => {
+  openConfirm(
+    "Sistemi Sıfırla",
+    "Tüm ilanlar, silinen ilan geçmişi temizlenecek; anahtar kelimeler ve sistem ayarları ilk günkü varsayılan haline döndürülecek. Onaylıyor musun?",
+    async () => {
+      try {
+        // 1. İlanları ve silinen geçmişini temizle (baktığın ilanlar dahil her şey baştan gelir)
+        await sb.from("jobs").delete().neq("job_hash", "__never__");
+        await sb.from("deleted_jobs").delete().neq("job_hash", "__never__");
+
+        // 2. Onaylı ve yasaklı anahtar kelimeleri ilk haline döndür
+        await sb.from("search_keywords").delete().neq("keyword", "__never__");
+        await sb.from("search_keywords").insert(
+          DEFAULT_APPROVED_KEYWORDS.map((k) => ({ ...k, is_active: true }))
+        );
+
+        await sb.from("blacklist_keywords").delete().neq("keyword", "__never__");
+        await sb.from("blacklist_keywords").insert(DEFAULT_BLOCKED_KEYWORDS);
+
+        // 3. Ayarları ve günlük sayaçları varsayılana çek
+        await sb
+          .from("bot_settings")
+          .update({
+            is_system_active: true,
+            telegram_enabled: true,
+            min_panel_score: 1,
+            min_telegram_score: 5,
+            scans_per_day: 3,
+            is_running: false,
+            scan_progress: 0,
+            last_status: "ok",
+            last_auto_scan_at: null,
+            last_sniper_date: null,
+          })
+          .eq("id", 1);
+
+        await logPanelAction(
+          "System",
+          "=== SİSTEM FABRİKA AYARLARINA SIFIRLANDI (İlanlar, geçmiş, ayarlar ve anahtar kelimeler yenilendi) ===",
+          "warning"
+        );
+        showToast("Sistem ilk haline sıfırlandı!");
+        await refreshAll();
+        await loadAllJobsAndRender();
+      } catch (err) {
+        await logPanelAction("System", `Sıfırlama hatası: ${err.message}`, "error");
+        showToast(`Sıfırlama hatası: ${err.message}`);
+      }
+    }
+  );
 });
 
 async function loadAllLogsAndRender() {
@@ -742,10 +939,12 @@ $("btn-copy-5m-logs").addEventListener("click", async () => {
   const text = recent
     .map((r) => `${formatDateTR(r.created_at)} [${r.module || "SYS"}] ${r.message || ""}`)
     .join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
+  const ok = await copyToClipboardSafe(text);
+  if (ok) {
     showToast(`${label} kopyalandı (${recent.length} satır).`);
-  } catch (_) {
+    await logPanelAction("Panel", `${label} panoya kopyalandı (${recent.length} satır).`, "info");
+    await loadAllLogsAndRender();
+  } else {
     showToast("Panoya kopyalama başarısız.");
   }
 });
@@ -753,9 +952,9 @@ $("btn-copy-5m-logs").addEventListener("click", async () => {
 $("btn-clear-logs").addEventListener("click", () => {
   openConfirm("Logları Sil", "Tüm sistem logları kalıcı olarak silinsin mi?", async () => {
     await sb.from("system_logs").delete().gt("id", 0);
-    showToast("Tüm loglar silindi.");
+    await logPanelAction("Panel", "Tüm geçmiş loglar temizlendi.", "info");
+    showToast("Loglar temizlendi.");
     await loadAllLogsAndRender();
-    await loadLogs();
   });
 });
 

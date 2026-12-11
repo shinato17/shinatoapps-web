@@ -37,33 +37,34 @@
         </div>
       </section>
 
-      <!-- SAĞ: AYARLAR VE KONTROL (Mobilde Gizli) -->
-      <aside class="panel-box settings-panel">
+      <!-- SAĞ: AYARLAR VE KONTROL (Scrollsuz, Mobilde Gizli) -->
+      <aside id="settings-panel" class="panel-box settings-panel">
 
-        <!-- 1. Sistem Durumu -->
+        <!-- 1. Sistem Durumu / Canlı Yüzdelik Bar -->
         <button id="btn-system-status" class="status-btn status-active" type="button">
-          Sistem Aktif
+          <span id="status-progress-fill" class="status-progress-fill"></span>
+          <span id="status-btn-label" class="status-btn-label">Sistem Aktif</span>
         </button>
 
         <!-- 2. Puan Kaydırıcıları -->
         <div class="inner-box sliders-box">
           <div class="slider-row">
             <div class="slider-header">
-              <span>Kabul puanı</span>
+              <span>Kaç Puan Üstü Listelensin?</span>
               <strong id="val-panel-score">1/10</strong>
             </div>
             <input type="range" id="slider-panel-score" min="1" max="10" value="1" />
           </div>
           <div class="slider-row">
             <div class="slider-header">
-              <span>Telegram Bildirim puanı</span>
+              <span>Telegram Bildirim Puanı</span>
               <strong id="val-tg-score">5/10</strong>
             </div>
             <input type="range" id="slider-tg-score" min="1" max="10" value="5" />
           </div>
         </div>
 
-        <!-- 3. Telegram Çerçevesi (Aktif/Pasif + Test Mesajı) -->
+        <!-- 3. Telegram Çerçevesi -->
         <div class="inner-box tg-box">
           <button id="btn-telegram-toggle" class="tg-toggle-btn tg-on" type="button">
             Telegram Bağlantısı: AKTİF
@@ -73,18 +74,15 @@
           </button>
         </div>
 
-        <!-- 4. Tokenler Çerçevesi (Canlı Sayaçlar + Yenile + ?) -->
-        <div class="inner-box tokens-box">
-          <div class="tokens-header">
-            <span class="tokens-title">Tokenler</span>
-            <div class="tokens-actions">
-              <button id="btn-refresh-tokens" class="mini-icon-btn" type="button" title="Bakiyeyi Yenile">↻ Yenile</button>
-              <button id="btn-credit-help" class="help-q-btn" type="button" title="Kredi Biterse Ne Yapılır?">?</button>
-            </div>
+        <!-- 4. Kredi Kutusu (Başlıksız: Solda Serper/Groq alt alta, Sağda Yenile ve ?) -->
+        <div class="inner-box credits-box">
+          <div class="credits-left">
+            <div class="credit-row"><span>Serper:</span> <strong id="credit-serper">...</strong></div>
+            <div class="credit-row"><span>Groq:</span> <strong id="credit-groq">...</strong></div>
           </div>
-          <div class="credits-strip">
-            <span>Serper: <strong id="credit-serper">...</strong></span>
-            <span>Groq: <strong id="credit-groq">...</strong></span>
+          <div class="credits-right">
+            <button id="btn-refresh-tokens" class="outline-gray-btn mini-gray-btn" type="button">↻ Yenile</button>
+            <button id="btn-credit-help" class="outline-gray-btn mini-gray-btn" type="button" title="Kredi Biterse Ne Yapılır?">?</button>
           </div>
         </div>
 
@@ -99,7 +97,7 @@
           <button id="btn-go-all-logs" class="outline-gray-btn" type="button">Loglar</button>
         </div>
 
-        <!-- 7. Oto Tarama | Manuel Arama | Test -->
+        <!-- 7. Oto Tarama | Manuel Arama | Test (Sol ve Sağ Birebir Eşit) -->
         <div class="actions-row">
           <button id="btn-open-autoscan" class="outline-gray-btn" type="button">Oto Tarama</button>
           <button id="btn-manual-scan" class="outline-yellow-btn" type="button">Manuel Arama</button>
@@ -143,6 +141,7 @@
         </label>
         <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
         <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
+        <button id="btn-factory-reset" class="outline-yellow-btn push-right" type="button">Sistemi Sıfırla</button>
       </div>
     </section>
 
@@ -246,7 +245,7 @@
       <p id="confirm-message" class="confirm-msg"></p>
       <div class="confirm-actions">
         <button id="btn-confirm-cancel" class="outline-gray-btn" type="button">Vazgeç</button>
-        <button id="btn-confirm-ok" class="btn-red-solid" type="button">Evet, Sil</button>
+        <button id="btn-confirm-ok" class="btn-red-solid" type="button">Onayla</button>
       </div>
     </div>
   </div>

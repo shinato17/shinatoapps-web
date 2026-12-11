@@ -32,7 +32,8 @@ html, body {
   display: none !important;
 }
 
-button:disabled {
+button:disabled,
+input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -122,8 +123,8 @@ button:disabled {
 .dashboard-grid {
   height: 100%;
   display: grid;
-  grid-template-columns: 1fr 345px;
-  grid-template-rows: minmax(0, 1fr) 220px;
+  grid-template-columns: 1fr 350px;
+  grid-template-rows: minmax(0, 1fr) 205px;
   gap: 10px;
 }
 
@@ -137,11 +138,11 @@ button:disabled {
 .settings-panel {
   grid-column: 2 / 3;
   grid-row: 1 / 2;
-  padding: 10px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
+  gap: 7px;
+  overflow: hidden;
 }
 
 .logs-panel {
@@ -269,6 +270,10 @@ button:disabled {
   color: #DCE2E8;
 }
 
+.btn-copy:hover {
+  background: rgba(127, 127, 127, 0.25);
+}
+
 .job-desc {
   font-size: 13px;
   color: #E8EDF2;
@@ -290,7 +295,7 @@ button:disabled {
   color: #7FB3FF;
   text-decoration: none;
   border: 1px solid #4A6FA5;
-  padding: 2px 7px;
+  padding: 2px 8px;
 }
 
 .job-select-wrap {
@@ -306,15 +311,37 @@ button:disabled {
   cursor: pointer;
 }
 
-/* ==================== SAĞ KONTROL PANELİ ==================== */
+/* ==================== SAĞ KONTROL PANELİ (SCROLLSUZ) ==================== */
 .status-btn {
+  position: relative;
+  overflow: hidden;
   width: 100%;
-  padding: 10px;
-  font-size: 18px;
+  min-height: 40px;
+  padding: 8px;
+  font-size: 17px;
   font-weight: 700;
   background: transparent;
   cursor: pointer;
   letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--blue);
+  transition: width 0.35s ease;
+  z-index: 0;
+}
+
+.status-btn-label {
+  position: relative;
+  z-index: 1;
 }
 
 .status-active {
@@ -332,18 +359,24 @@ button:disabled {
   color: var(--yellow);
 }
 
+.status-running {
+  border: 2px solid var(--blue);
+  color: #FFFFFF;
+  opacity: 1 !important;
+}
+
 .inner-box {
   border: 2px solid var(--blue);
-  padding: 9px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .slider-header {
@@ -361,7 +394,7 @@ input[type="range"] {
 
 .tg-toggle-btn {
   width: 100%;
-  padding: 8px 6px;
+  padding: 7px 6px;
   font-size: 13px;
   font-weight: 700;
   background: transparent;
@@ -380,65 +413,58 @@ input[type="range"] {
 
 .compact-btn {
   padding: 6px 8px !important;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
 }
 
-.tokens-header {
-  display: flex;
-  align-items: center;
+/* Kredi Kutusu: Başlıksız, solda eşit font Serper/Groq, sağda Yenile & ? */
+.credits-box {
+  flex-direction: row;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 
-.tokens-title {
-  font-size: 13px;
-  font-weight: 700;
+.credits-left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13.5px;
   color: #FFFFFF;
 }
 
-.tokens-actions {
+.credit-row {
   display: flex;
-  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.credit-row span {
+  color: #D5DCE2;
+}
+
+.credits-right {
+  width: 78px;
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 
-.mini-icon-btn {
-  border: 1.5px solid var(--card-border);
-  background: transparent;
-  color: #E2E7EC;
-  padding: 3px 8px;
-  font-size: 11.5px;
+.mini-gray-btn {
+  width: 100%;
+  padding: 4px 6px !important;
+  font-size: 12.5px !important;
   font-weight: 600;
-  cursor: pointer;
-}
-
-.mini-icon-btn:hover {
-  background: rgba(127, 127, 127, 0.25);
-}
-
-.help-q-btn {
-  width: 24px;
-  height: 24px;
-  border: 1.5px solid var(--card-border);
-  background: transparent;
-  color: #FFFFFF;
-  font-weight: 700;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.credits-strip {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12.5px;
-  color: #D5DCE2;
+  text-align: center;
 }
 
 .outline-gray-btn {
   border: 2px solid var(--card-border);
   background: transparent;
   color: #FFFFFF;
-  padding: 8px 8px;
+  padding: 7px 8px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -452,7 +478,7 @@ input[type="range"] {
   border: 2px solid var(--yellow);
   background: transparent;
   color: var(--yellow);
-  padding: 8px 8px;
+  padding: 7px 8px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -478,7 +504,7 @@ input[type="range"] {
 
 .actions-row {
   display: grid;
-  grid-template-columns: 1fr 1.35fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 6px;
   margin-top: auto;
 }
@@ -488,9 +514,9 @@ input[type="range"] {
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 42px;
-  padding: 6px 4px;
-  font-size: 12px;
+  min-height: 40px;
+  padding: 5px 4px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -559,6 +585,10 @@ input[type="range"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.push-right {
+  margin-left: auto;
 }
 
 .center-toolbar {
@@ -638,7 +668,7 @@ input[type="range"] {
 
 .modal-confirm {
   width: 100%;
-  max-width: 380px;
+  max-width: 400px;
   display: flex;
   flex-direction: column;
   gap: 14px;
