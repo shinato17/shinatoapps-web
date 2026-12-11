@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>ERP Kariyer Radarı</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- GİRİŞ EKRANI -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-box">
+      <h1>ERP KARİYER RADARI</h1>
+      <p class="login-sub">Yetkili Erişim Paneli</p>
+      <form id="login-form">
+        <input type="email" id="login-email" placeholder="E-posta" required autocomplete="username" />
+        <input type="password" id="login-password" placeholder="Şifre" required autocomplete="current-password" />
+        <button type="submit" id="login-btn">GİRİŞ YAP</button>
+        <div id="login-error" class="login-error"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ANA UYGULAMA -->
+  <div id="app-shell" class="app-shell hidden">
+
+    <!-- ==================== ANA PANEL ==================== -->
+    <main id="view-dashboard" class="dashboard-grid">
+
+      <!-- SOL ÜST: İLANLAR -->
+      <section class="panel-box jobs-panel">
+        <div id="dashboard-jobs-list" class="jobs-scroll">
+          <div class="empty-state">İlanlar yükleniyor...</div>
+        </div>
+      </section>
+
+      <!-- SAĞ: AYARLAR VE KONTROL (Mobilde Gizli) -->
+      <aside class="panel-box settings-panel">
+
+        <!-- 1. Sistem Durumu -->
+        <button id="btn-system-status" class="status-btn status-active" type="button">
+          Sistem Aktif
+        </button>
+
+        <!-- 2. Puan Kaydırıcıları -->
+        <div class="inner-box sliders-box">
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Kabul puanı</span>
+              <strong id="val-panel-score">1/10</strong>
+            </div>
+            <input type="range" id="slider-panel-score" min="1" max="10" value="1" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Telegram Bildirim puanı</span>
+              <strong id="val-tg-score">5/10</strong>
+            </div>
+            <input type="range" id="slider-tg-score" min="1" max="10" value="5" />
+          </div>
+        </div>
+
+        <!-- 3. Telegram Bağlantısı + Canlı Kredi Sayaçları + ? Yardım -->
+        <div class="inner-box tg-credits-box">
+          <div class="tg-row">
+            <button id="btn-telegram-toggle" class="tg-toggle-btn tg-on" type="button">
+              Telegram Bağlantısı: AKTİF
+            </button>
+            <button id="btn-credit-help" class="help-q-btn" type="button" title="Kredi Biterse Ne Yapılır?">?</button>
+          </div>
+          <div class="credits-strip">
+            <span>Serper: <strong id="credit-serper">...</strong></span>
+            <span>Groq: <strong id="credit-groq">...</strong></span>
+          </div>
+        </div>
+
+        <!-- 4. Anahtar Kelimeler -->
+        <button id="btn-open-keywords" class="outline-gray-btn full-btn" type="button">
+          Anahtar Kelimeler
+        </button>
+
+        <!-- 5. Tüm İlanlar & Loglar -->
+        <div class="inner-box nav-box">
+          <button id="btn-go-all-jobs" class="outline-gray-btn" type="button">Tüm İlanlar</button>
+          <button id="btn-go-all-logs" class="outline-gray-btn" type="button">Loglar</button>
+        </div>
+
+        <!-- 6. Oto Tarama | Manuel Arama | Test -->
+        <div class="actions-row">
+          <button id="btn-open-autoscan" class="outline-gray-btn" type="button">Oto Tarama</button>
+          <button id="btn-manual-scan" class="outline-yellow-btn" type="button">Manuel Arama</button>
+          <button id="btn-run-test" class="outline-gray-btn" type="button">Test</button>
+        </div>
+
+      </aside>
+
+      <!-- SOL ALT (TAM GENİŞLİK): CANLI CMD LOG EKRANI -->
+      <section class="panel-box logs-panel">
+        <div id="live-logs-box" class="logs-scroll">
+          <div class="log-line log-even">Sistem logları bağlanıyor...</div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ==================== TÜM İLANLAR SAYFASI ==================== -->
+    <section id="view-all-jobs" class="subpage hidden">
+      <div class="subpage-header">
+        <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
+        <h2>TÜM İLANLAR (1-10 Puan Dahil)</h2>
+        <span id="all-jobs-count" class="badge-count">0 ilan</span>
+      </div>
+
+      <div id="all-jobs-list" class="panel-box subpage-body jobs-scroll"></div>
+
+      <div class="panel-box bottom-toolbar">
+        <input type="text" id="filter-search" placeholder="Unvan veya firma ara..." />
+        <select id="filter-city">
+          <option value="">Tüm Şehirler</option>
+        </select>
+        <select id="filter-sort">
+          <option value="date_desc">Tarih (En Yeni)</option>
+          <option value="score_desc">Puan (Yüksek → Düşük)</option>
+          <option value="score_asc">Puan (Düşük → Yüksek)</option>
+        </select>
+        <label class="checkbox-label">
+          <input type="checkbox" id="chk-block-deleted" checked />
+          <span>Silinen ilanları getirme</span>
+        </label>
+        <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
+        <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
+      </div>
+    </section>
+
+    <!-- ==================== TÜM LOGLAR SAYFASI ==================== -->
+    <section id="view-all-logs" class="subpage hidden">
+      <div class="subpage-header">
+        <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
+        <h2>TÜM SİSTEM LOGLARI</h2>
+        <span id="all-logs-count" class="badge-count">0 kayıt</span>
+      </div>
+
+      <div id="all-logs-list" class="panel-box subpage-body logs-scroll"></div>
+
+      <div class="panel-box bottom-toolbar center-toolbar">
+        <button id="btn-clear-logs" class="btn-red-solid" type="button">Logları Sil</button>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ==================== POP-UP 1: ANAHTAR KELİMELER ==================== -->
+  <div id="modal-keywords" class="modal-backdrop hidden">
+    <div class="modal-window modal-wide">
+      <button class="modal-close-btn" data-close="modal-keywords" type="button">✕</button>
+      <div class="keywords-grid">
+        <!-- Sol Yeşil Kutu: Onaylı Kelimeler -->
+        <div class="kw-box kw-box-green">
+          <h3>Onaylı Arama Kelimeleri</h3>
+          <div id="approved-kw-list" class="kw-chips"></div>
+          <div class="kw-add-bar">
+            <input type="text" id="input-approved-kw" placeholder="Yeni onaylı kelime ekle..." />
+            <button id="btn-add-approved-kw" class="kw-add-btn" type="button">+</button>
+          </div>
+        </div>
+
+        <!-- Sağ Kırmızı Kutu: Yasaklı Kelimeler -->
+        <div class="kw-box kw-box-red">
+          <h3>Yasaklı Kelimeler (Kara Liste)</h3>
+          <div id="blocked-kw-list" class="kw-chips"></div>
+          <div class="kw-add-bar">
+            <select id="select-blocked-scope" title="Kapsam">
+              <option value="title">Başlık</option>
+              <option value="company">Firma</option>
+            </select>
+            <input type="text" id="input-blocked-kw" placeholder="Yasaklı kelime veya firma..." />
+            <button id="btn-add-blocked-kw" class="kw-add-btn" type="button">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 2: OTO TARAMA ==================== -->
+  <div id="modal-autoscan" class="modal-backdrop hidden">
+    <div class="modal-window modal-narrow">
+      <button class="modal-close-btn" data-close="modal-autoscan" type="button">✕</button>
+      <h3 class="modal-title">Otomatik Tarama Ayarları</h3>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>Günde kaç kez tarama yapılsın?</span>
+          <strong id="val-scans-per-day">3 kez</strong>
+        </div>
+        <input type="range" id="slider-scans-per-day" min="1" max="8" value="3" />
+        <div class="muted-hint">Önerilen varsayılan: 3 tarama/gün (22:00 – 08:00 arası otomatik kapalı)</div>
+      </div>
+
+      <div class="autoscan-details">
+        <div id="autoscan-credit-lines" class="white-info-block"></div>
+        <div class="spacer-sm"></div>
+        <div id="autoscan-schedule-lines" class="white-info-block"></div>
+      </div>
+
+      <button id="btn-save-autoscan" class="outline-yellow-btn full-btn" type="button">Kaydet</button>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 3: ? KREDİ REHBERİ ==================== -->
+  <div id="modal-credit-help" class="modal-backdrop hidden">
+    <div class="modal-window modal-narrow">
+      <button class="modal-close-btn" data-close="modal-credit-help" type="button">✕</button>
+      <h3 class="modal-title">Kredi Biterse Ne Yapılır?</h3>
+      <div class="help-content">
+        <p><strong>1. Serper.dev (2.500 Ücretsiz Kredi Biterse):</strong></p>
+        <ol>
+          <li>Yeni bir e-posta ile <code>serper.dev</code> hesabı aç ve yeni API Key'i kopyala.</li>
+          <li>GitHub → <code>erp-kariyer-radari-bot</code> → <strong>Settings → Secrets → Actions</strong> içinde <code>SERPER_API_KEY</code> değerini güncelle.</li>
+          <li>Cloudflare → <code>erp-kariyer-radari-bridge</code> → <strong>Settings → Variables</strong> içinde <code>SERPER_API_KEY</code> değerini güncelle ve Deploy et.</li>
+        </ol>
+        <p><strong>2. Groq API (Günlük 1.000 İstek):</strong></p>
+        <p>Groq kotası her gece otomatik sıfırlanır; ekstra işlem gerekmez. Limit aşılırsa yeni Groq hesabından alınan <code>GROQ_API_KEY</code> GitHub Secrets'a yazılır.</p>
+        <p><strong>3. JobSpy (LinkedIn &amp; Indeed):</strong></p>
+        <p>Tamamen ücretsizdir, kredi harcamaz.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 4: ONAY PENCERESİ ==================== -->
+  <div id="modal-confirm" class="modal-backdrop hidden">
+    <div class="modal-window modal-confirm">
+      <h3 id="confirm-title" class="modal-title">Onay</h3>
+      <p id="confirm-message" class="confirm-msg"></p>
+      <div class="confirm-actions">
+        <button id="btn-confirm-cancel" class="outline-gray-btn" type="button">Vazgeç</button>
+        <button id="btn-confirm-ok" class="btn-red-solid" type="button">Evet, Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

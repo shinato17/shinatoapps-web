@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /isilani/
 
 Sitemap: https://shinatoapps.com/sitemap.xml
