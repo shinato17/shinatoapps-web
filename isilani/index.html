@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
   <link rel="stylesheet" href="style.css" />
@@ -63,13 +63,24 @@
           </div>
         </div>
 
-        <!-- 3. Telegram Bağlantısı + Canlı Kredi Sayaçları + ? Yardım -->
-        <div class="inner-box tg-credits-box">
-          <div class="tg-row">
-            <button id="btn-telegram-toggle" class="tg-toggle-btn tg-on" type="button">
-              Telegram Bağlantısı: AKTİF
-            </button>
-            <button id="btn-credit-help" class="help-q-btn" type="button" title="Kredi Biterse Ne Yapılır?">?</button>
+        <!-- 3. Telegram Çerçevesi (Aktif/Pasif + Test Mesajı) -->
+        <div class="inner-box tg-box">
+          <button id="btn-telegram-toggle" class="tg-toggle-btn tg-on" type="button">
+            Telegram Bağlantısı: AKTİF
+          </button>
+          <button id="btn-telegram-test" class="outline-gray-btn compact-btn" type="button">
+            Telegram Test Mesajı
+          </button>
+        </div>
+
+        <!-- 4. Tokenler Çerçevesi (Canlı Sayaçlar + Yenile + ?) -->
+        <div class="inner-box tokens-box">
+          <div class="tokens-header">
+            <span class="tokens-title">Tokenler</span>
+            <div class="tokens-actions">
+              <button id="btn-refresh-tokens" class="mini-icon-btn" type="button" title="Bakiyeyi Yenile">↻ Yenile</button>
+              <button id="btn-credit-help" class="help-q-btn" type="button" title="Kredi Biterse Ne Yapılır?">?</button>
+            </div>
           </div>
           <div class="credits-strip">
             <span>Serper: <strong id="credit-serper">...</strong></span>
@@ -77,18 +88,18 @@
           </div>
         </div>
 
-        <!-- 4. Anahtar Kelimeler -->
+        <!-- 5. Anahtar Kelimeler -->
         <button id="btn-open-keywords" class="outline-gray-btn full-btn" type="button">
           Anahtar Kelimeler
         </button>
 
-        <!-- 5. Tüm İlanlar & Loglar -->
+        <!-- 6. Tüm İlanlar & Loglar -->
         <div class="inner-box nav-box">
           <button id="btn-go-all-jobs" class="outline-gray-btn" type="button">Tüm İlanlar</button>
           <button id="btn-go-all-logs" class="outline-gray-btn" type="button">Loglar</button>
         </div>
 
-        <!-- 6. Oto Tarama | Manuel Arama | Test -->
+        <!-- 7. Oto Tarama | Manuel Arama | Test -->
         <div class="actions-row">
           <button id="btn-open-autoscan" class="outline-gray-btn" type="button">Oto Tarama</button>
           <button id="btn-manual-scan" class="outline-yellow-btn" type="button">Manuel Arama</button>
@@ -97,7 +108,7 @@
 
       </aside>
 
-      <!-- SOL ALT (TAM GENİŞLİK): CANLI CMD LOG EKRANI -->
+      <!-- ALT (TAM GENİŞLİK): CANLI CMD LOG EKRANI -->
       <section class="panel-box logs-panel">
         <div id="live-logs-box" class="logs-scroll">
           <div class="log-line log-even">Sistem logları bağlanıyor...</div>
@@ -146,6 +157,7 @@
       <div id="all-logs-list" class="panel-box subpage-body logs-scroll"></div>
 
       <div class="panel-box bottom-toolbar center-toolbar">
+        <button id="btn-copy-5m-logs" class="outline-yellow-btn" type="button">Son 5 Dakikayı Kopyala</button>
         <button id="btn-clear-logs" class="btn-red-solid" type="button">Logları Sil</button>
       </div>
     </section>
@@ -157,7 +169,6 @@
     <div class="modal-window modal-wide">
       <button class="modal-close-btn" data-close="modal-keywords" type="button">✕</button>
       <div class="keywords-grid">
-        <!-- Sol Yeşil Kutu: Onaylı Kelimeler -->
         <div class="kw-box kw-box-green">
           <h3>Onaylı Arama Kelimeleri</h3>
           <div id="approved-kw-list" class="kw-chips"></div>
@@ -167,7 +178,6 @@
           </div>
         </div>
 
-        <!-- Sağ Kırmızı Kutu: Yasaklı Kelimeler -->
         <div class="kw-box kw-box-red">
           <h3>Yasaklı Kelimeler (Kara Liste)</h3>
           <div id="blocked-kw-list" class="kw-chips"></div>

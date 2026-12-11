@@ -11,9 +11,11 @@ const state = {
   dashboardJobs: [],
   allJobs: [],
   logs: [],
+  allLogs: [],
   approvedKeywords: [],
   blockedKeywords: [],
   userScrolledLogsUp: false,
+  liveSerperBalance: null,
   confirmCallback: null,
   pollTimer: null,
 };
@@ -46,10 +48,17 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function scrollToBottom(el) {
+  if (!el) return;
+  requestAnimationFrame(() => {
+    el.scrollTop = el.scrollHeight;
+  });
+}
+
 function computeSlotsPreview(scansPerDay) {
   const n = Math.max(1, Math.min(8, Number(scansPerDay) || 3));
-  const startMin = 10 * 60 + 30; // 10:30
-  const endMin = 20 * 60 + 30;   // 20:30
+  const startMin = 10 * 60 + 30;
+  const endMin = 20 * 60 + 30;
   const mins = [];
   if (n === 1) {
     mins.push(startMin);
@@ -70,8 +79,8 @@ function renderAutoScanPreview(scansPerDay) {
   $("val-scans-per-day").textContent = `${n} kez`;
 
   const xrayCreditsPerScan = 5;
-  const sniperCreditsDay = 6; // günde 1 kez
-  const hrCreditsPerScan = 2; // ortalama
+  const sniperCreditsDay = 6;
+  const hrCreditsPerScan = 2;
   const estDailySerper = n * (xrayCreditsPerScan + hrCreditsPerScan) + sniperCreditsDay;
 
   $("autoscan-credit-lines").innerHTML = [
@@ -108,7 +117,10 @@ function switchView(viewName) {
   $("view-all-jobs").classList.toggle("hidden", viewName !== "all-jobs");
   $("view-all-logs").classList.toggle("hidden", viewName !== "all-logs");
 
-  if (viewName === "all-jobs") {
+  if (viewName === "dashboard") {
+    state.userScrolledLogsUp = false;
+    scrollToBottom($("live-logs-box"));
+  } else if (viewName === "all-jobs") {
     loadAllJobsAndRender();
   } else if (viewName === "all-logs") {
     loadAllLogsAndRender();
@@ -155,6 +167,7 @@ function enterApp() {
   $("app-shell").classList.remove("hidden");
   switchView("dashboard");
   refreshAll();
+  refreshTokensFromWorker(true);
   clearInterval(state.pollTimer);
   state.pollTimer = setInterval(refreshAll, 3000);
 }
@@ -167,11 +180,33 @@ async function refreshAll() {
   } catch (_) {}
 }
 
+async function refreshTokensFromWorker(silent = false) {
+  if (!state.session) return;
+  const btn = $("btn-refresh-tokens");
+  if (btn) btn.disabled = true;
+  try {
+    const resp = await fetch(`${WORKER_URL}/serper-balance`, {
+      headers: { Authorization: `Bearer ${state.session.access_token}` },
+    });
+    const data = await resp.json();
+    if (data && data.ok && typeof data.balance === "number") {
+      state.liveSerperBalance = data.balance;
+    }
+    await loadSettings();
+    if (!silent) showToast("Token bakiyeleri yenilendi.");
+  } catch (_) {
+    if (!silent) showToast("Token yenileme başarısız.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function loadSettings() {
   const { data, error } = await sb.from("bot_settings").select("*").eq("id", 1).single();
   if (error || !data) return;
   state.settings = data;
 
+  const isRunning = Boolean(data.is_running);
   const statusBtn = $("btn-system-status");
   statusBtn.classList.remove("status-active", "status-inactive", "status-error");
   if (data.last_status === "error") {
@@ -184,6 +219,7 @@ async function loadSettings() {
     statusBtn.textContent = "Sistem Kapalı";
     statusBtn.classList.add("status-inactive");
   }
+  statusBtn.disabled = isRunning;
 
   const pScore = Number(data.min_panel_score ?? 1);
   const tScore = Number(data.min_telegram_score ?? 5);
@@ -207,9 +243,12 @@ async function loadSettings() {
   $("credit-groq").textContent = `${groqRem}/${groqLim}`;
 
   const usedTotal = Number(data.serper_credits_used_total ?? 0);
-  $("credit-serper").textContent = `${Math.max(0, 2500 - usedTotal)}/2500`;
+  const serperLeft =
+    typeof state.liveSerperBalance === "number"
+      ? state.liveSerperBalance
+      : Math.max(0, 2500 - usedTotal);
+  $("credit-serper").textContent = `${serperLeft}/2500`;
 
-  const isRunning = Boolean(data.is_running);
   $("btn-manual-scan").textContent = isRunning ? "Aranıyor..." : "Manuel Arama";
   $("btn-manual-scan").disabled = isRunning;
   $("btn-run-test").disabled = isRunning;
@@ -239,10 +278,10 @@ async function loadLogs() {
 
   if (error) return;
   state.logs = (data || []).reverse();
-  renderLogsBox($("live-logs-box"), state.logs, true);
+  renderLogsBox($("live-logs-box"), state.logs, !state.userScrolledLogsUp);
 }
 
-function renderLogsBox(container, logsArr, autoScroll) {
+function renderLogsBox(container, logsArr, forceBottom) {
   if (!logsArr.length) {
     container.innerHTML = `<div class="log-line log-even">Henüz log kaydı yok.</div>`;
     return;
@@ -257,8 +296,8 @@ function renderLogsBox(container, logsArr, autoScroll) {
     })
     .join("");
 
-  if (autoScroll && !state.userScrolledLogsUp) {
-    container.scrollTop = container.scrollHeight;
+  if (forceBottom) {
+    scrollToBottom(container);
   }
 }
 
@@ -387,7 +426,7 @@ $("all-jobs-list").addEventListener("click", handleJobCardClick);
 
 /* ==================== SAĞ PANEL KONTROLLERİ ==================== */
 $("btn-system-status").addEventListener("click", async () => {
-  if (!state.settings) return;
+  if (!state.settings || state.settings.is_running) return;
   if (state.settings.last_status === "error") {
     await sb.from("bot_settings").update({ last_status: "ok", is_system_active: true }).eq("id", 1);
   } else {
@@ -423,6 +462,31 @@ $("btn-telegram-toggle").addEventListener("click", async () => {
   await loadSettings();
   showToast(nextVal ? "Telegram bağlantısı AKTİF." : "Telegram bağlantısı PASİF.");
 });
+
+$("btn-telegram-test").addEventListener("click", async () => {
+  if (!state.session) return;
+  const btn = $("btn-telegram-test");
+  btn.disabled = true;
+  try {
+    const resp = await fetch(`${WORKER_URL}/telegram-test`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${state.session.access_token}` },
+    });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      showToast("Telegram test mesajı gönderildi.");
+      await loadLogs();
+    } else {
+      showToast(data.error || "Test mesajı gönderilemedi.");
+    }
+  } catch (err) {
+    showToast(`Bağlantı hatası: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-refresh-tokens").addEventListener("click", () => refreshTokensFromWorker(false));
 
 $("btn-credit-help").addEventListener("click", () => {
   $("modal-credit-help").classList.remove("hidden");
@@ -575,7 +639,6 @@ async function loadAllJobsAndRender() {
   if (error) return;
   state.allJobs = data || [];
 
-  // Şehir filtresi seçeneklerini doldur
   const citySelect = $("filter-city");
   const prevCity = citySelect.value;
   const cities = Array.from(new Set(state.allJobs.map((j) => j.location).filter(Boolean))).sort();
@@ -654,13 +717,38 @@ async function loadAllLogsAndRender() {
   const { data, error } = await sb
     .from("system_logs")
     .select("*")
-    .order("id", { ascending: true })
+    .order("id", { ascending: false })
     .limit(1000);
 
   if (error) return;
-  $("all-logs-count").textContent = `${(data || []).length} kayıt`;
-  renderLogsBox($("all-logs-list"), data || [], false);
+  state.allLogs = (data || []).reverse();
+  $("all-logs-count").textContent = `${state.allLogs.length} kayıt`;
+  renderLogsBox($("all-logs-list"), state.allLogs, true);
 }
+
+$("btn-copy-5m-logs").addEventListener("click", async () => {
+  if (!state.allLogs.length) {
+    showToast("Kopyalanacak log bulunamadı.");
+    return;
+  }
+  const fiveMinAgo = Date.now() - 5 * 60 * 1000;
+  let recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= fiveMinAgo);
+  let label = "Son 5 dakikanın logları";
+  if (!recent.length) {
+    const latestMs = new Date(state.allLogs[state.allLogs.length - 1].created_at).getTime();
+    recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= latestMs - 5 * 60 * 1000);
+    label = "En son aktif 5 dakikanın logları";
+  }
+  const text = recent
+    .map((r) => `${formatDateTR(r.created_at)} [${r.module || "SYS"}] ${r.message || ""}`)
+    .join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} kopyalandı (${recent.length} satır).`);
+  } catch (_) {
+    showToast("Panoya kopyalama başarısız.");
+  }
+});
 
 $("btn-clear-logs").addEventListener("click", () => {
   openConfirm("Logları Sil", "Tüm sistem logları kalıcı olarak silinsin mi?", async () => {

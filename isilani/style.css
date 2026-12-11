@@ -19,7 +19,9 @@
 }
 
 html, body {
+  width: 100%;
   height: 100%;
+  height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -30,9 +32,14 @@ html, body {
   display: none !important;
 }
 
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ==================== LOGIN ==================== */
 .login-screen {
-  height: 100vh;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -99,7 +106,9 @@ html, body {
 
 /* ==================== APP LAYOUT ==================== */
 .app-shell {
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   padding: 10px;
 }
 
@@ -107,13 +116,14 @@ html, body {
   border: 2px solid var(--blue);
   background: var(--bg);
   min-height: 0;
+  min-width: 0;
 }
 
 .dashboard-grid {
   height: 100%;
   display: grid;
-  grid-template-columns: 1fr 330px;
-  grid-template-rows: 1fr 220px;
+  grid-template-columns: 1fr 345px;
+  grid-template-rows: minmax(0, 1fr) 220px;
   gap: 10px;
 }
 
@@ -130,7 +140,7 @@ html, body {
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   overflow-y: auto;
 }
 
@@ -144,6 +154,7 @@ html, body {
 /* ==================== İLAN KARTLARI ==================== */
 .jobs-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 10px;
   display: flex;
@@ -298,7 +309,7 @@ html, body {
 /* ==================== SAĞ KONTROL PANELİ ==================== */
 .status-btn {
   width: 100%;
-  padding: 11px;
+  padding: 10px;
   font-size: 18px;
   font-weight: 700;
   background: transparent;
@@ -323,16 +334,16 @@ html, body {
 
 .inner-box {
   border: 2px solid var(--blue);
-  padding: 10px;
+  padding: 9px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .slider-header {
@@ -348,14 +359,8 @@ input[type="range"] {
   cursor: pointer;
 }
 
-.tg-row {
-  display: flex;
-  gap: 6px;
-  align-items: stretch;
-}
-
 .tg-toggle-btn {
-  flex: 1;
+  width: 100%;
   padding: 8px 6px;
   font-size: 13px;
   font-weight: 700;
@@ -373,34 +378,73 @@ input[type="range"] {
   color: var(--red);
 }
 
+.compact-btn {
+  padding: 6px 8px !important;
+  font-size: 12.5px !important;
+}
+
+.tokens-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tokens-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.tokens-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-icon-btn {
+  border: 1.5px solid var(--card-border);
+  background: transparent;
+  color: #E2E7EC;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-icon-btn:hover {
+  background: rgba(127, 127, 127, 0.25);
+}
+
 .help-q-btn {
-  width: 30px;
+  width: 24px;
+  height: 24px;
   border: 1.5px solid var(--card-border);
   background: transparent;
   color: #FFFFFF;
   font-weight: 700;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .credits-strip {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 12.5px;
   color: #D5DCE2;
-  padding-top: 2px;
 }
 
 .outline-gray-btn {
   border: 2px solid var(--card-border);
   background: transparent;
   color: #FFFFFF;
-  padding: 9px 8px;
+  padding: 8px 8px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.outline-gray-btn:hover {
+.outline-gray-btn:hover:not(:disabled) {
   background: rgba(127, 127, 127, 0.25);
 }
 
@@ -408,13 +452,13 @@ input[type="range"] {
   border: 2px solid var(--yellow);
   background: transparent;
   color: var(--yellow);
-  padding: 9px 8px;
+  padding: 8px 8px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.outline-yellow-btn:hover {
+.outline-yellow-btn:hover:not(:disabled) {
   background: var(--yellow);
   color: #111;
 }
@@ -434,14 +478,26 @@ input[type="range"] {
 
 .actions-row {
   display: grid;
-  grid-template-columns: 1fr 1.35fr 0.75fr;
+  grid-template-columns: 1fr 1.35fr 1fr;
   gap: 6px;
   margin-top: auto;
+}
+
+.actions-row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 42px;
+  padding: 6px 4px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 /* ==================== CANLI CMD LOG EKRANI ==================== */
 .logs-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 8px 10px;
   font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
@@ -494,6 +550,7 @@ input[type="range"] {
 
 .subpage-body {
   flex: 1;
+  min-height: 0;
 }
 
 .bottom-toolbar {
@@ -506,6 +563,7 @@ input[type="range"] {
 
 .center-toolbar {
   justify-content: center;
+  gap: 12px;
 }
 
 .bottom-toolbar input[type="text"],
@@ -561,7 +619,7 @@ input[type="range"] {
   background: var(--bg);
   border: 2px solid var(--blue);
   padding: 20px;
-  max-height: 88vh;
+  max-height: 88dvh;
   overflow-y: auto;
 }
 
@@ -752,15 +810,17 @@ input[type="range"] {
   z-index: 2000;
 }
 
-/* ==================== MOBİL: %60 İLANLAR / %40 LOGLAR ==================== */
+/* ==================== MOBİL: TAM OTURAN %60 İLANLAR / %40 LOGLAR ==================== */
 @media (max-width: 768px) {
   .app-shell {
-    padding: 6px;
+    height: 100dvh;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px;
   }
 
   .dashboard-grid {
-    grid-template-columns: 1fr;
-    grid-template-rows: 60fr 40fr;
+    height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 60fr) minmax(0, 40fr);
     gap: 6px;
   }
 
@@ -778,11 +838,35 @@ input[type="range"] {
     grid-row: 2 / 3;
   }
 
+  .jobs-scroll {
+    padding: 6px;
+    gap: 8px;
+  }
+
+  .job-card {
+    padding: 10px;
+  }
+
+  .job-title {
+    font-size: 15.5px;
+  }
+
   .job-card-top {
     flex-direction: column;
+    gap: 6px;
   }
 
   .job-right {
+    width: 100%;
     align-items: flex-start;
+  }
+
+  .job-actions {
+    justify-content: flex-start;
+  }
+
+  .logs-scroll {
+    padding: 6px 8px;
+    font-size: 11.5px;
   }
 }
