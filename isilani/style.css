@@ -154,7 +154,74 @@ input:disabled {
   flex-direction: column;
 }
 
-/* ==================== İLAN KARTLARI ==================== */
+/* ==================== ANA PANEL İLAN SEKMELERİ & ALT AYAR ==================== */
+.jobs-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 2px solid var(--blue);
+  background: #202325;
+  flex-shrink: 0;
+}
+
+.dash-tab-btn {
+  border: 1.5px solid var(--card-border);
+  background: transparent;
+  color: #E2E7EC;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dash-tab-btn.active {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #FFFFFF;
+}
+
+.dash-tab-btn.tab-later {
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+
+.dash-tab-btn.tab-later.active {
+  background: var(--yellow);
+  color: #111111;
+}
+
+.dash-tab-btn.tab-applied {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.dash-tab-btn.tab-applied.active {
+  background: var(--green);
+  color: #111111;
+}
+
+.dash-tab-btn.tab-dismissed {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.dash-tab-btn.tab-dismissed.active {
+  background: var(--red);
+  color: #FFFFFF;
+}
+
+.jobs-footer-bar {
+  padding: 5px 10px;
+  border-top: 1px solid rgba(63, 72, 204, 0.55);
+  background: #202325;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* ==================== İLAN KARTLARI & DURUM RENKLERİ ==================== */
 .jobs-scroll {
   flex: 1;
   min-height: 0;
@@ -172,6 +239,30 @@ input:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.job-card.job-card-applied {
+  border-color: var(--green);
+}
+
+.job-card.job-card-applied .job-title {
+  color: var(--green);
+}
+
+.job-card.job-card-later {
+  border-color: var(--yellow);
+}
+
+.job-card.job-card-later .job-title {
+  color: var(--yellow);
+}
+
+.job-card.job-card-dismissed {
+  border-color: var(--red);
+}
+
+.job-card.job-card-dismissed .job-title {
+  color: var(--red);
 }
 
 .job-card-top {
@@ -228,11 +319,12 @@ input:disabled {
 .job-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   justify-content: flex-end;
+  align-items: center;
 }
 
-.btn-link, .btn-apply, .btn-dismiss, .btn-copy {
+.btn-link, .btn-link-icon, .btn-apply, .btn-later, .btn-dismiss, .btn-copy {
   padding: 4px 10px;
   font-size: 12px;
   font-weight: 600;
@@ -247,6 +339,22 @@ input:disabled {
   background: rgba(63, 72, 204, 0.25);
 }
 
+.btn-link-icon {
+  border: 1.5px solid var(--blue);
+  background: rgba(63, 72, 204, 0.14);
+  padding: 4px 7px;
+  font-size: 12px;
+  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-link-icon:hover {
+  background: var(--blue);
+  color: #FFFFFF;
+}
+
 .btn-apply {
   border: 1.5px solid var(--green);
   color: var(--green);
@@ -254,6 +362,16 @@ input:disabled {
 
 .btn-apply:hover {
   background: var(--green);
+  color: #111;
+}
+
+.btn-later {
+  border: 1.5px solid var(--yellow);
+  color: var(--yellow);
+}
+
+.btn-later:hover {
+  background: var(--yellow);
   color: #111;
 }
 
@@ -362,7 +480,6 @@ input:disabled {
   color: var(--yellow);
 }
 
-/* Tarama sırasında mavi yüzde barı net görünsün, soluklaşmasın */
 .status-running {
   border: 2px solid var(--blue) !important;
   color: #FFFFFF !important;
@@ -424,7 +541,6 @@ input[type="range"] {
   font-size: 12.5px !important;
 }
 
-/* Kredi Kutusu: Çizime birebir (Solda Serper/Groq alt alta, Sağda Yenile/? alt alta) */
 .credits-box {
   flex-direction: row !important;
   align-items: center;
@@ -534,7 +650,6 @@ input[type="range"] {
   flex: 1;
 }
 
-/* Oto Tarama ve Test birebir eşit genişlik ve yükseklik; Manuel Arama tam ortada */
 .actions-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
@@ -622,6 +737,7 @@ input[type="range"] {
 
 .status-filter-group {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
@@ -644,6 +760,12 @@ input[type="range"] {
 .status-tab-btn.tab-applied.active {
   border-color: var(--green);
   background: var(--green);
+  color: #111111;
+}
+
+.status-tab-btn.tab-later.active {
+  border-color: var(--yellow);
+  background: var(--yellow);
   color: #111111;
 }
 
@@ -675,7 +797,8 @@ input[type="range"] {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: #D5DCE2;
   cursor: pointer;
 }
 
@@ -756,6 +879,66 @@ input[type="range"] {
 .modal-title {
   font-size: 17px;
   color: #FFFFFF;
+}
+
+.visit-job-info {
+  font-size: 13.5px;
+  color: #D5DCE2;
+  line-height: 1.45;
+  padding: 8px 10px;
+  background: #1F2224;
+  border: 1px solid var(--card-border);
+}
+
+.visit-action-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.visit-btn-green, .visit-btn-yellow, .visit-btn-red {
+  padding: 10px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  background: transparent;
+  cursor: pointer;
+}
+
+.visit-btn-green {
+  border: 2px solid var(--green);
+  color: var(--green);
+}
+
+.visit-btn-green:hover {
+  background: var(--green);
+  color: #111111;
+}
+
+.visit-btn-yellow {
+  border: 2px solid var(--yellow);
+  color: var(--yellow);
+}
+
+.visit-btn-yellow:hover {
+  background: var(--yellow);
+  color: #111111;
+}
+
+.visit-btn-red {
+  border: 2px solid var(--red);
+  color: var(--red);
+}
+
+.visit-btn-red:hover {
+  background: var(--red);
+  color: #FFFFFF;
+}
+
+.visit-modal-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 10px;
+  display: flex;
+  justify-content: center;
 }
 
 .keywords-grid {
@@ -920,8 +1103,19 @@ input[type="range"] {
     gap: 6px;
   }
 
-  .settings-panel {
+  .settings-panel,
+  .jobs-footer-bar {
     display: none !important;
+  }
+
+  .jobs-tabs-bar {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+
+  .dash-tab-btn {
+    padding: 3px 6px;
+    font-size: 11px;
   }
 
   .jobs-panel {
@@ -964,5 +1158,9 @@ input[type="range"] {
   .logs-scroll {
     padding: 6px 8px;
     font-size: 11.5px;
+  }
+
+  .visit-action-buttons {
+    grid-template-columns: 1fr;
   }
 }

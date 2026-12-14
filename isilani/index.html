@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -30,10 +30,24 @@
     <!-- ==================== ANA PANEL ==================== -->
     <main id="view-dashboard" class="dashboard-grid">
 
-      <!-- SOL ÜST: İLANLAR -->
+      <!-- SOL ÜST: İLANLAR (En Yüksek Puan En Üstte + Ayrı Durum Sekmeleri) -->
       <section class="panel-box jobs-panel">
+        <div class="jobs-tabs-bar">
+          <button class="dash-tab-btn active" data-dash-tab="new" type="button">Yeni <span id="cnt-tab-new">(0)</span></button>
+          <button class="dash-tab-btn tab-later" data-dash-tab="later" type="button">Sonraya Erteledim <span id="cnt-tab-later">(0)</span></button>
+          <button class="dash-tab-btn tab-applied" data-dash-tab="applied" type="button">Başvurdum <span id="cnt-tab-applied">(0)</span></button>
+          <button class="dash-tab-btn tab-dismissed" data-dash-tab="dismissed" type="button">Boşverdim <span id="cnt-tab-dismissed">(0)</span></button>
+        </div>
+
         <div id="dashboard-jobs-list" class="jobs-scroll">
           <div class="empty-state">İlanlar yükleniyor...</div>
+        </div>
+
+        <div class="jobs-footer-bar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-visit-popup-bar" checked />
+            <span>İlana Git deyince pop-up çıksın</span>
+          </label>
         </div>
       </section>
 
@@ -74,7 +88,7 @@
           </button>
         </div>
 
-        <!-- 4. Kredi Kutusu (Çizime Birebir: Solda Serper/Groq alt alta, Sağda Yenile/? alt alta) -->
+        <!-- 4. Kredi Kutusu -->
         <div class="inner-box credits-box">
           <div class="credits-left">
             <div class="credit-row"><span>Serper:</span><strong id="credit-serper">...</strong></div>
@@ -131,15 +145,16 @@
           <option value="">Tüm Şehirler</option>
         </select>
         <select id="filter-sort">
-          <option value="date_desc">Tarih (En Yeni)</option>
           <option value="score_desc">Puan (Yüksek → Düşük)</option>
+          <option value="date_desc">Tarih (En Yeni)</option>
           <option value="score_asc">Puan (Düşük → Yüksek)</option>
         </select>
 
-        <!-- Durum Filtresi: Tümü / Başvurduklarım / Boşverdiklerim -->
+        <!-- Durum Filtresi: Tümü / Başvurduklarım / Sonraya Ertelediklerim / Boşverdiklerim -->
         <div class="status-filter-group">
           <button class="status-tab-btn active" data-status-filter="all" type="button">Tümü</button>
           <button class="status-tab-btn tab-applied" data-status-filter="applied" type="button">Başvurduklarım</button>
+          <button class="status-tab-btn tab-later" data-status-filter="later" type="button">Sonraya Ertelediklerim</button>
           <button class="status-tab-btn tab-dismissed" data-status-filter="dismissed" type="button">Boşverdiklerim</button>
         </div>
 
@@ -171,7 +186,29 @@
 
   </div>
 
-  <!-- ==================== POP-UP 1: ANAHTAR KELİMELER ==================== -->
+  <!-- ==================== POP-UP 1: İLANA GİT SONRASI İŞLEM ==================== -->
+  <div id="modal-visit-action" class="modal-backdrop hidden">
+    <div class="modal-window modal-narrow">
+      <button class="modal-close-btn" data-close="modal-visit-action" type="button">✕</button>
+      <h3 class="modal-title">Bu İlan İçin Ne Yaptın?</h3>
+      <div id="visit-modal-job-info" class="visit-job-info"></div>
+
+      <div class="visit-action-buttons">
+        <button id="btn-visit-applied" class="visit-btn-green" type="button">Başvurdum</button>
+        <button id="btn-visit-later" class="visit-btn-yellow" type="button">Sonraya Erteledim</button>
+        <button id="btn-visit-dismissed" class="visit-btn-red" type="button">Boşverdim</button>
+      </div>
+
+      <div class="visit-modal-footer">
+        <label class="checkbox-label">
+          <input type="checkbox" id="chk-visit-popup-modal" checked />
+          <span>İlana Git deyince bu pencere çıksın</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 2: ANAHTAR KELİMELER ==================== -->
   <div id="modal-keywords" class="modal-backdrop hidden">
     <div class="modal-window modal-wide">
       <button class="modal-close-btn" data-close="modal-keywords" type="button">✕</button>
@@ -201,7 +238,7 @@
     </div>
   </div>
 
-  <!-- ==================== POP-UP 2: OTO TARAMA ==================== -->
+  <!-- ==================== POP-UP 3: OTO TARAMA ==================== -->
   <div id="modal-autoscan" class="modal-backdrop hidden">
     <div class="modal-window modal-narrow">
       <button class="modal-close-btn" data-close="modal-autoscan" type="button">✕</button>
@@ -226,7 +263,7 @@
     </div>
   </div>
 
-  <!-- ==================== POP-UP 3: ? KREDİ REHBERİ ==================== -->
+  <!-- ==================== POP-UP 4: ? KREDİ REHBERİ ==================== -->
   <div id="modal-credit-help" class="modal-backdrop hidden">
     <div class="modal-window modal-narrow">
       <button class="modal-close-btn" data-close="modal-credit-help" type="button">✕</button>
@@ -246,7 +283,7 @@
     </div>
   </div>
 
-  <!-- ==================== POP-UP 4: ONAY PENCERESİ ==================== -->
+  <!-- ==================== POP-UP 5: ONAY PENCERESİ ==================== -->
   <div id="modal-confirm" class="modal-backdrop hidden">
     <div class="modal-window modal-confirm">
       <h3 id="confirm-title" class="modal-title">Onay</h3>
@@ -259,6 +296,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

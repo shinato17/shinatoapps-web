@@ -2,6 +2,7 @@ const SUPABASE_URL = "https://mrixfhlnwmjfbuggtanj.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tIxGTY9z_odsz9Mx7godZw_w-a1aDVT";
 const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.dev";
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
+const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
 
 const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "SAP", category: "erp" },
@@ -19,7 +20,6 @@ const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "İş Analisti", category: "role" },
   { keyword: "BT İş Analisti", category: "role" },
   { keyword: "Junior SAP", category: "role" },
-  { keyword: "Bilgi İşlem Uzmanı", category: "role" },
   { keyword: "IT Uzman Yardımcısı", category: "role" },
   { keyword: "ERP Uzmanı", category: "role" },
   { keyword: "SAP Destek", category: "role" },
@@ -50,9 +50,12 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const state = {
   session: null,
   settings: null,
-  dashboardJobs: [],
+  dashboardPool: [],
+  dashboardTab: "new",
   allJobs: [],
   allJobsStatusFilter: "all",
+  visitPopupEnabled: localStorage.getItem(VISIT_POPUP_STORAGE_KEY) !== "0",
+  activeVisitJobId: null,
   logs: [],
   allLogs: [],
   approvedKeywords: [],
@@ -83,10 +86,6 @@ async function logPanelAction(moduleName, message, level = "info") {
   } catch (_) {}
 }
 
-/**
- * Firefox ve Chrome uyumlu, kullanıcı tıklamasını kaybetmeyen kopyalama.
- * Önce senkron execCommand dener; olmazsa Clipboard API'ye geçer.
- */
 function copyTextReliable(text) {
   let syncOk = false;
   try {
@@ -131,11 +130,66 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function foldTr(str) {
+  return String(str || "")
+    .replace(/İ/g, "i")
+    .replace(/I/g, "i")
+    .replace(/ı/g, "i")
+    .replace(/Ö/g, "o")
+    .replace(/ö/g, "o")
+    .replace(/Ü/g, "u")
+    .replace(/ü/g, "u")
+    .replace(/Ş/g, "s")
+    .replace(/ş/g, "s")
+    .replace(/Ç/g, "c")
+    .replace(/ç/g, "c")
+    .replace(/Ğ/g, "g")
+    .replace(/ğ/g, "g")
+    .toLowerCase()
+    .trim();
+}
+
+function normalizeCityClient(rawLoc) {
+  const f = foldTr(rawLoc);
+  if (!f || f === "turkiye" || f === "turkey" || f === "tr") return "Türkiye";
+  if (f.includes("ankara")) return "Ankara";
+  if (f.includes("istanbul")) {
+    if (f.includes("asya") || f.includes("anadolu")) return "İstanbul (Asya)";
+    if (f.includes("avr") || f.includes("avrupa")) return "İstanbul (Avrupa)";
+    return "İstanbul";
+  }
+  if (f.includes("izmir")) return "İzmir";
+  if (f.includes("bursa")) return "Bursa";
+  if (f.includes("kocaeli") || f.includes("gebze")) return "Kocaeli";
+  if (f.includes("eskisehir")) return "Eskişehir";
+  if (f.includes("sakarya")) return "Sakarya";
+  if (f.includes("remote") || f.includes("uzaktan")) return "Remote";
+  return String(rawLoc).split(",")[0].trim() || "Türkiye";
+}
+
 function scrollToBottom(el) {
   if (!el) return;
   requestAnimationFrame(() => {
     el.scrollTop = el.scrollHeight;
   });
+}
+
+function syncVisitPopupCheckboxes() {
+  const barChk = $("chk-visit-popup-bar");
+  const modChk = $("chk-visit-popup-modal");
+  if (barChk) barChk.checked = state.visitPopupEnabled;
+  if (modChk) modChk.checked = state.visitPopupEnabled;
+}
+
+function setVisitPopupEnabled(val) {
+  state.visitPopupEnabled = Boolean(val);
+  localStorage.setItem(VISIT_POPUP_STORAGE_KEY, state.visitPopupEnabled ? "1" : "0");
+  syncVisitPopupCheckboxes();
+  logPanelAction(
+    "Panel",
+    `İlana Git pop-up ayarı: ${state.visitPopupEnabled ? "AÇIK" : "KAPALI"}.`,
+    "info"
+  );
 }
 
 function computeSlotsPreview(scansPerDay) {
@@ -167,9 +221,9 @@ function renderAutoScanPreview(scansPerDay) {
   const estDailySerper = n * (xrayCreditsPerScan + hrCreditsPerScan) + sniperCreditsDay;
 
   $("autoscan-credit-lines").innerHTML = [
-    `<div>JobSpy (LinkedIn &amp; Indeed): 0 kredi</div>`,
+    `<div>JobSpy + LinkedIn Anlık: 0 kredi</div>`,
     `<div>X-Ray (LinkedIn Post / Kariyer / Youthall): ${xrayCreditsPerScan} kredi / tarama</div>`,
-    `<div>Sniper (Türkiye SAP/Odoo/ERP Partner &amp; IT): ${sniperCreditsDay} kredi / gün</div>`,
+    `<div>Sniper (Türkiye SAP/Odoo/ERP Partner &amp; Destek): ${sniperCreditsDay} kredi / gün</div>`,
     `<div>İK Radarı (7+ puanlı yeni firmalar): ~${hrCreditsPerScan} kredi / tarama (önbellekli)</div>`,
     `<div>Groq AI Puanlama: ~2-5 istek / tarama (1.000/gün kota)</div>`,
     `<div style="margin-top:4px;color:#FFC90E;font-weight:700;">Tahmini Günlük Tüketim: ~${estDailySerper} Serper kredisi</div>`,
@@ -203,6 +257,7 @@ function switchView(viewName) {
   if (viewName === "dashboard") {
     state.userScrolledLogsUp = false;
     scrollToBottom($("live-logs-box"));
+    renderDashboardCurrentTab();
   } else if (viewName === "all-jobs") {
     loadAllJobsAndRender();
   } else if (viewName === "all-logs") {
@@ -249,6 +304,7 @@ async function checkInitialSession() {
 function enterApp() {
   $("login-screen").classList.add("hidden");
   $("app-shell").classList.remove("hidden");
+  syncVisitPopupCheckboxes();
   switchView("dashboard");
   refreshAll();
   refreshTokensFromWorker(true);
@@ -278,9 +334,7 @@ async function refreshTokensFromWorker(silent = false) {
     }
     await loadSettings();
     if (!silent) {
-      const groqTxt = $("credit-groq").textContent;
-      const serperTxt = $("credit-serper").textContent;
-      await logPanelAction("Token", `Tokenler yenilendi -> Serper: ${serperTxt} | Groq: ${groqTxt}`, "success");
+      await loadLogs();
       showToast("Token bakiyeleri yenilendi.");
     }
   } catch (err) {
@@ -301,8 +355,6 @@ function applyScanningLockUI(isRunning) {
   panel.querySelectorAll("button, input").forEach((el) => {
     if (el.id === "btn-manual-scan") {
       el.disabled = false;
-    } else if (el.id === "btn-system-status") {
-      el.disabled = isRunning;
     } else {
       el.disabled = isRunning;
     }
@@ -382,18 +434,47 @@ async function loadSettings() {
 }
 
 async function loadDashboardJobs() {
-  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 1) : 1;
   const { data, error } = await sb
     .from("jobs")
     .select("*")
-    .eq("status", "new")
-    .gte("ai_score", minScore)
+    .in("status", ["new", "later", "applied", "dismissed"])
+    .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(60);
+    .limit(250);
 
   if (error) return;
-  state.dashboardJobs = data || [];
-  renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
+  state.dashboardPool = data || [];
+  renderDashboardCurrentTab();
+}
+
+function renderDashboardCurrentTab() {
+  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 1) : 1;
+
+  const newList = state.dashboardPool.filter(
+    (j) => j.status === "new" && Number(j.ai_score || 0) >= minScore
+  );
+  const laterList = state.dashboardPool.filter((j) => j.status === "later");
+  const appliedList = state.dashboardPool.filter((j) => j.status === "applied");
+  const dismissedList = state.dashboardPool.filter((j) => j.status === "dismissed");
+
+  $("cnt-tab-new").textContent = `(${newList.length})`;
+  $("cnt-tab-later").textContent = `(${laterList.length})`;
+  $("cnt-tab-applied").textContent = `(${appliedList.length})`;
+  $("cnt-tab-dismissed").textContent = `(${dismissedList.length})`;
+
+  let activeList = newList;
+  if (state.dashboardTab === "later") activeList = laterList;
+  else if (state.dashboardTab === "applied") activeList = appliedList;
+  else if (state.dashboardTab === "dismissed") activeList = dismissedList;
+
+  // Her zaman en yüksek puan en üstte, eşit puanlarda en yeni üstte
+  activeList = [...activeList].sort((a, b) => {
+    const diff = Number(b.ai_score || 0) - Number(a.ai_score || 0);
+    if (diff !== 0) return diff;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+
+  renderJobCards($("dashboard-jobs-list"), activeList, { selectable: false });
 }
 
 async function loadLogs() {
@@ -434,7 +515,7 @@ $("live-logs-box").addEventListener("scroll", () => {
   state.userScrolledLogsUp = !nearBottom;
 });
 
-/* ==================== İLAN KARTLARI ==================== */
+/* ==================== İLAN KARTLARI & İLANA GİT POP-UP ==================== */
 function buildGeminiCopyText(job) {
   const hrList = Array.isArray(job.hr_contacts) && job.hr_contacts.length
     ? job.hr_contacts.map((c) => `${c.name}${c.role ? ` | ${c.role}` : ""} (${c.url})`).join(" ; ")
@@ -442,7 +523,7 @@ function buildGeminiCopyText(job) {
   return [
     `Pozisyon: ${job.title}`,
     `Şirket: ${job.company_name}`,
-    `Şehir: ${job.location}`,
+    `Şehir: ${normalizeCityClient(job.location)}`,
     `Uyum Puanı: ${job.ai_score}/10 (${job.erp_type || "ERP"})`,
     `Başvuru: ${job.apply_method === "E-posta" && job.apply_email ? job.apply_email : job.url}`,
     `İK / Yetkili: ${hrList}`,
@@ -460,6 +541,7 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
   container.innerHTML = jobsArr
     .map((job) => {
       const jobIdStr = escapeHtml(String(job.id));
+      const cleanCity = normalizeCityClient(job.location);
       const hrArr = Array.isArray(job.hr_contacts) ? job.hr_contacts : [];
       const hrHtml = hrArr
         .slice(0, 3)
@@ -469,9 +551,20 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
         })
         .join("");
 
+      const cardStatusClass =
+        job.status === "applied"
+          ? "job-card-applied"
+          : job.status === "later"
+          ? "job-card-later"
+          : job.status === "dismissed"
+          ? "job-card-dismissed"
+          : "";
+
       const statusBadge =
         job.status === "applied"
           ? `<span style="color:#2AD95D;font-weight:700;">[Başvuruldu]</span>`
+          : job.status === "later"
+          ? `<span style="color:#FFC90E;font-weight:700;">[Sonraya Ertelendi]</span>`
           : job.status === "dismissed"
           ? `<span style="color:#EB3324;font-weight:700;">[Boşverildi]</span>`
           : job.status === "archived"
@@ -483,12 +576,12 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
         : "";
 
       return `
-        <article class="job-card" data-id="${jobIdStr}">
+        <article class="job-card ${cardStatusClass}" data-id="${jobIdStr}">
           <div class="job-card-top">
             <div class="job-left">
               <div class="job-select-wrap">
                 ${checkboxHtml}
-                <span class="job-city">${escapeHtml(job.location)} ${statusBadge}</span>
+                <span class="job-city">${escapeHtml(cleanCity)} ${statusBadge}</span>
               </div>
               <div class="job-title">${escapeHtml(job.title)}</div>
               <div class="job-company">${escapeHtml(job.company_name)}</div>
@@ -497,8 +590,10 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               <div class="job-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
               <div class="job-date">${formatDateTR(job.created_at)}</div>
               <div class="job-actions">
-                <a class="btn-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
+                <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
+                <a class="btn-link-icon" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Pop-up açmadan bağlantıyı aç (Orta tık veya Ctrl+Tık ile arka planda aç)">↗</a>
                 <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
+                <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
                 <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
               </div>
             </div>
@@ -518,13 +613,79 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
     .join("");
 }
 
+function findKnownJob(rawId) {
+  const s = String(rawId);
+  return (
+    state.dashboardPool.find((j) => String(j.id) === s) ||
+    state.allJobs.find((j) => String(j.id) === s) ||
+    null
+  );
+}
+
+async function updateJobStatus(rawId, newStatus) {
+  const job = findKnownJob(rawId);
+  const labelMap = {
+    applied: "Başvuruldu",
+    later: "Sonraya Ertelendi",
+    dismissed: "Boşverildi",
+  };
+  const label = labelMap[newStatus] || newStatus;
+
+  state.dashboardPool.forEach((j) => {
+    if (String(j.id) === String(rawId)) j.status = newStatus;
+  });
+  state.allJobs.forEach((j) => {
+    if (String(j.id) === String(rawId)) j.status = newStatus;
+  });
+  renderDashboardCurrentTab();
+  if (!$("view-all-jobs").classList.contains("hidden")) {
+    applyAllJobsFilters();
+  }
+
+  const { error } = await sb
+    .from("jobs")
+    .update({ status: newStatus })
+    .eq("id", job ? job.id : rawId);
+
+  if (!error) {
+    showToast(`${label} olarak işaretlendi.`);
+    await logPanelAction(
+      "Panel",
+      `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
+      "info"
+    );
+  } else {
+    showToast(`Durum güncellenemedi: ${error.message}`);
+    await loadDashboardJobs();
+  }
+}
+
+function openVisitActionModal(job) {
+  if (!job) return;
+  state.activeVisitJobId = String(job.id);
+  $("visit-modal-job-info").innerHTML =
+    `<strong>${escapeHtml(job.title)}</strong><br/><span>${escapeHtml(job.company_name)} • ${escapeHtml(normalizeCityClient(job.location))} (${escapeHtml(job.ai_score)}/10)</span>`;
+  syncVisitPopupCheckboxes();
+  $("modal-visit-action").classList.remove("hidden");
+}
+
 function handleJobCardClick(e) {
+  // 1. "İlana Git" (pop-up ayarı açıksa pop-up çıkar; yanındaki ufak ↗ ikonu pop-up açmaz)
+  const visitLink = e.target.closest("a[data-visit-id]");
+  if (visitLink) {
+    const job = findKnownJob(visitLink.dataset.visitId);
+    if (job && state.visitPopupEnabled) {
+      openVisitActionModal(job);
+    }
+    return;
+  }
+
+  // 2. Kart aksiyon butonları
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const action = btn.dataset.action;
   const rawId = String(btn.dataset.id);
-  const allKnown = [...state.dashboardJobs, ...state.allJobs];
-  const job = allKnown.find((j) => String(j.id) === rawId);
+  const job = findKnownJob(rawId);
 
   if (action === "copy") {
     if (!job) {
@@ -542,38 +703,41 @@ function handleJobCardClick(e) {
     return;
   }
 
-  if (action === "apply" || action === "dismiss") {
-    const newStatus = action === "apply" ? "applied" : "dismissed";
-    const label = action === "apply" ? "Başvuruldu" : "Boşverildi";
-
-    // Ana ekrandan anında kaldır (bekletmeden)
-    state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== rawId);
-    renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
-
-    sb.from("jobs")
-      .update({ status: newStatus })
-      .eq("id", job ? job.id : rawId)
-      .then(async ({ error }) => {
-        if (!error) {
-          showToast(`${label} olarak işaretlendi.`);
-          await logPanelAction(
-            "Panel",
-            `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
-            "info"
-          );
-          if (!$("view-all-jobs").classList.contains("hidden")) {
-            await loadAllJobsAndRender();
-          }
-        } else {
-          showToast(`Durum güncellenemedi: ${error.message}`);
-          await loadDashboardJobs();
-        }
-      });
-  }
+  if (action === "apply") updateJobStatus(rawId, "applied");
+  else if (action === "later") updateJobStatus(rawId, "later");
+  else if (action === "dismiss") updateJobStatus(rawId, "dismissed");
 }
 
 $("dashboard-jobs-list").addEventListener("click", handleJobCardClick);
 $("all-jobs-list").addEventListener("click", handleJobCardClick);
+
+document.querySelectorAll(".dash-tab-btn").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    document.querySelectorAll(".dash-tab-btn").forEach((b) => b.classList.remove("active"));
+    tabBtn.classList.add("active");
+    state.dashboardTab = tabBtn.dataset.dashTab || "new";
+    renderDashboardCurrentTab();
+  });
+});
+
+$("btn-visit-applied").addEventListener("click", () => {
+  const id = state.activeVisitJobId;
+  $("modal-visit-action").classList.add("hidden");
+  if (id) updateJobStatus(id, "applied");
+});
+$("btn-visit-later").addEventListener("click", () => {
+  const id = state.activeVisitJobId;
+  $("modal-visit-action").classList.add("hidden");
+  if (id) updateJobStatus(id, "later");
+});
+$("btn-visit-dismissed").addEventListener("click", () => {
+  const id = state.activeVisitJobId;
+  $("modal-visit-action").classList.add("hidden");
+  if (id) updateJobStatus(id, "dismissed");
+});
+
+$("chk-visit-popup-bar").addEventListener("change", (e) => setVisitPopupEnabled(e.target.checked));
+$("chk-visit-popup-modal").addEventListener("change", (e) => setVisitPopupEnabled(e.target.checked));
 
 /* ==================== SAĞ PANEL KONTROLLERİ ==================== */
 $("btn-system-status").addEventListener("click", async () => {
@@ -597,7 +761,7 @@ $("slider-panel-score").addEventListener("change", async (e) => {
   await sb.from("bot_settings").update({ min_panel_score: val }).eq("id", 1);
   await logPanelAction("Panel", `Listeleme puanı güncellendi: ${val}/10 ve üzeri.`, "info");
   await loadSettings();
-  await loadDashboardJobs();
+  renderDashboardCurrentTab();
 });
 
 $("slider-tg-score").addEventListener("input", (e) => {
@@ -849,6 +1013,7 @@ async function loadAllJobsAndRender() {
   const { data, error } = await sb
     .from("jobs")
     .select("*")
+    .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(300);
 
@@ -857,7 +1022,9 @@ async function loadAllJobsAndRender() {
 
   const citySelect = $("filter-city");
   const prevCity = citySelect.value;
-  const cities = Array.from(new Set(state.allJobs.map((j) => j.location).filter(Boolean))).sort();
+  const cities = Array.from(new Set(state.allJobs.map((j) => normalizeCityClient(j.location)))).sort((a, b) =>
+    a.localeCompare(b, "tr")
+  );
   citySelect.innerHTML =
     `<option value="">Tüm Şehirler</option>` +
     cities.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
@@ -874,19 +1041,26 @@ function applyAllJobsFilters() {
 
   let list = state.allJobs.filter((j) => {
     if (statusFilter === "applied" && j.status !== "applied") return false;
+    if (statusFilter === "later" && j.status !== "later") return false;
     if (statusFilter === "dismissed" && j.status !== "dismissed") return false;
-    if (city && j.location !== city) return false;
+    const normCity = normalizeCityClient(j.location);
+    if (city && normCity !== city) return false;
     if (q) {
-      const hay = `${j.title || ""} ${j.company_name || ""} ${j.location || ""}`.toLowerCase();
+      const hay = `${j.title || ""} ${j.company_name || ""} ${normCity}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
   if (sort === "score_desc") {
-    list = [...list].sort((a, b) => (b.ai_score || 0) - (a.ai_score || 0));
+    list = [...list].sort((a, b) => {
+      const diff = Number(b.ai_score || 0) - Number(a.ai_score || 0);
+      return diff !== 0 ? diff : new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
   } else if (sort === "score_asc") {
-    list = [...list].sort((a, b) => (a.ai_score || 0) - (b.ai_score || 0));
+    list = [...list].sort((a, b) => Number(a.ai_score || 0) - Number(b.ai_score || 0));
+  } else if (sort === "date_desc") {
+    list = [...list].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }
 
   $("all-jobs-count").textContent = `${list.length} ilan`;
