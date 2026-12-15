@@ -50,8 +50,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const state = {
   session: null,
   settings: null,
-  dashboardPool: [],
-  dashboardTab: "new",
+  dashboardJobs: [],
   allJobs: [],
   allJobsStatusFilter: "all",
   visitPopupEnabled: localStorage.getItem(VISIT_POPUP_STORAGE_KEY) !== "0",
@@ -257,7 +256,7 @@ function switchView(viewName) {
   if (viewName === "dashboard") {
     state.userScrolledLogsUp = false;
     scrollToBottom($("live-logs-box"));
-    renderDashboardCurrentTab();
+    loadDashboardJobs();
   } else if (viewName === "all-jobs") {
     syncVisitPopupCheckboxes();
     loadAllJobsAndRender();
@@ -435,46 +434,19 @@ async function loadSettings() {
 }
 
 async function loadDashboardJobs() {
+  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 1) : 1;
   const { data, error } = await sb
     .from("jobs")
     .select("*")
-    .in("status", ["new", "later", "applied", "dismissed"])
+    .in("status", ["new", "later"])
+    .gte("ai_score", minScore)
     .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(250);
+    .limit(120);
 
   if (error) return;
-  state.dashboardPool = data || [];
-  renderDashboardCurrentTab();
-}
-
-function renderDashboardCurrentTab() {
-  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 1) : 1;
-
-  const newList = state.dashboardPool.filter(
-    (j) => j.status === "new" && Number(j.ai_score || 0) >= minScore
-  );
-  const laterList = state.dashboardPool.filter((j) => j.status === "later");
-  const appliedList = state.dashboardPool.filter((j) => j.status === "applied");
-  const dismissedList = state.dashboardPool.filter((j) => j.status === "dismissed");
-
-  $("cnt-tab-new").textContent = `(${newList.length})`;
-  $("cnt-tab-later").textContent = `(${laterList.length})`;
-  $("cnt-tab-applied").textContent = `(${appliedList.length})`;
-  $("cnt-tab-dismissed").textContent = `(${dismissedList.length})`;
-
-  let activeList = newList;
-  if (state.dashboardTab === "later") activeList = laterList;
-  else if (state.dashboardTab === "applied") activeList = appliedList;
-  else if (state.dashboardTab === "dismissed") activeList = dismissedList;
-
-  activeList = [...activeList].sort((a, b) => {
-    const diff = Number(b.ai_score || 0) - Number(a.ai_score || 0);
-    if (diff !== 0) return diff;
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
-
-  renderJobCards($("dashboard-jobs-list"), activeList, { selectable: false });
+  state.dashboardJobs = data || [];
+  renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
 }
 
 async function loadLogs() {
@@ -620,7 +592,7 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
 function findKnownJob(rawId) {
   const s = String(rawId);
   return (
-    state.dashboardPool.find((j) => String(j.id) === s) ||
+    state.dashboardJobs.find((j) => String(j.id) === s) ||
     state.allJobs.find((j) => String(j.id) === s) ||
     null
   );
@@ -635,13 +607,19 @@ async function updateJobStatus(rawId, newStatus) {
   };
   const label = labelMap[newStatus] || newStatus;
 
-  state.dashboardPool.forEach((j) => {
-    if (String(j.id) === String(rawId)) j.status = newStatus;
-  });
+  // Ana ekranda: Başvurdum / Boşverdim anında kalkar, Sonra sarı renkle kalır
+  if (newStatus === "applied" || newStatus === "dismissed") {
+    state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== String(rawId));
+  } else {
+    state.dashboardJobs.forEach((j) => {
+      if (String(j.id) === String(rawId)) j.status = newStatus;
+    });
+  }
   state.allJobs.forEach((j) => {
     if (String(j.id) === String(rawId)) j.status = newStatus;
   });
-  renderDashboardCurrentTab();
+
+  renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
   if (!$("view-all-jobs").classList.contains("hidden")) {
     applyAllJobsFilters();
   }
@@ -715,15 +693,6 @@ function handleJobCardClick(e) {
 $("dashboard-jobs-list").addEventListener("click", handleJobCardClick);
 $("all-jobs-list").addEventListener("click", handleJobCardClick);
 
-document.querySelectorAll(".dash-tab-btn").forEach((tabBtn) => {
-  tabBtn.addEventListener("click", () => {
-    document.querySelectorAll(".dash-tab-btn").forEach((b) => b.classList.remove("active"));
-    tabBtn.classList.add("active");
-    state.dashboardTab = tabBtn.dataset.dashTab || "new";
-    renderDashboardCurrentTab();
-  });
-});
-
 $("btn-visit-applied").addEventListener("click", () => {
   const id = state.activeVisitJobId;
   $("modal-visit-action").classList.add("hidden");
@@ -765,7 +734,7 @@ $("slider-panel-score").addEventListener("change", async (e) => {
   await sb.from("bot_settings").update({ min_panel_score: val }).eq("id", 1);
   await logPanelAction("Panel", `Listeleme puanı güncellendi: ${val}/10 ve üzeri.`, "info");
   await loadSettings();
-  renderDashboardCurrentTab();
+  await loadDashboardJobs();
 });
 
 $("slider-tg-score").addEventListener("input", (e) => {
@@ -1117,7 +1086,7 @@ $("btn-delete-all-jobs").addEventListener("click", () => {
   openConfirm("Tüm İlanları Sil", `Listedeki ${allIds.length} ilanın tamamı silinsin mi?`, () => deleteJobsByIds(allIds));
 });
 
-/* ==================== SİSTEMİ SIFIRLA (LOGLAR SAYFASINDA) ==================== */
+/* ==================== SİSTEMİ SIFIRLA (LOGLAR SAYFASINDA SAĞ ALT) ==================== */
 $("btn-factory-reset").addEventListener("click", () => {
   openConfirm(
     "Sistemi Sıfırla",
