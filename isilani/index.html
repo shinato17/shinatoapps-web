@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -41,13 +41,6 @@
 
         <div id="dashboard-jobs-list" class="jobs-scroll">
           <div class="empty-state">İlanlar yükleniyor...</div>
-        </div>
-
-        <div class="jobs-footer-bar">
-          <label class="checkbox-label">
-            <input type="checkbox" id="chk-visit-popup-bar" checked />
-            <span>İlana Git deyince pop-up çıksın</span>
-          </label>
         </div>
       </section>
 
@@ -164,7 +157,10 @@
         </label>
         <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
         <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
-        <button id="btn-factory-reset" class="outline-yellow-btn push-right" type="button">Sistemi Sıfırla</button>
+        <label class="checkbox-label push-right">
+          <input type="checkbox" id="chk-visit-popup-bar" checked />
+          <span>İlana Git deyince pop-up çıksın</span>
+        </label>
       </div>
     </section>
 
@@ -181,6 +177,7 @@
       <div class="panel-box bottom-toolbar center-toolbar">
         <button id="btn-copy-5m-logs" class="outline-yellow-btn" type="button">Son 5 Dakikayı Kopyala</button>
         <button id="btn-clear-logs" class="btn-red-solid" type="button">Logları Sil</button>
+        <button id="btn-factory-reset" class="outline-yellow-btn" type="button">Sistemi Sıfırla</button>
       </div>
     </section>
 
@@ -296,6 +293,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

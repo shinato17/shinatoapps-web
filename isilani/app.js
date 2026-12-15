@@ -259,6 +259,7 @@ function switchView(viewName) {
     scrollToBottom($("live-logs-box"));
     renderDashboardCurrentTab();
   } else if (viewName === "all-jobs") {
+    syncVisitPopupCheckboxes();
     loadAllJobsAndRender();
   } else if (viewName === "all-logs") {
     loadAllLogsAndRender();
@@ -467,7 +468,6 @@ function renderDashboardCurrentTab() {
   else if (state.dashboardTab === "applied") activeList = appliedList;
   else if (state.dashboardTab === "dismissed") activeList = dismissedList;
 
-  // Her zaman en yüksek puan en üstte, eşit puanlarda en yeni üstte
   activeList = [...activeList].sort((a, b) => {
     const diff = Number(b.ai_score || 0) - Number(a.ai_score || 0);
     if (diff !== 0) return diff;
@@ -590,11 +590,15 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               <div class="job-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
               <div class="job-date">${formatDateTR(job.created_at)}</div>
               <div class="job-actions">
-                <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
-                <a class="btn-link-icon" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Pop-up açmadan bağlantıyı aç (Orta tık veya Ctrl+Tık ile arka planda aç)">↗</a>
-                <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
-                <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
-                <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
+                <div class="job-actions-row">
+                  <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
+                  <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
+                  <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
+                </div>
+                <div class="job-link-stack">
+                  <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
+                  <a class="btn-link-bar" data-bg-open="1" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Arka planda yeni sekmede aç (Pop-up açmaz)" aria-label="Arka planda yeni sekmede aç"></a>
+                </div>
               </div>
             </div>
           </div>
@@ -670,7 +674,7 @@ function openVisitActionModal(job) {
 }
 
 function handleJobCardClick(e) {
-  // 1. "İlana Git" (pop-up ayarı açıksa pop-up çıkar; yanındaki ufak ↗ ikonu pop-up açmaz)
+  // 1. "İlana Git" (pop-up ayarı açıksa pop-up çıkar; altındaki mavi çubuk pop-up açmaz)
   const visitLink = e.target.closest("a[data-visit-id]");
   if (visitLink) {
     const job = findKnownJob(visitLink.dataset.visitId);
@@ -1113,7 +1117,7 @@ $("btn-delete-all-jobs").addEventListener("click", () => {
   openConfirm("Tüm İlanları Sil", `Listedeki ${allIds.length} ilanın tamamı silinsin mi?`, () => deleteJobsByIds(allIds));
 });
 
-/* ==================== SİSTEMİ SIFIRLA ==================== */
+/* ==================== SİSTEMİ SIFIRLA (LOGLAR SAYFASINDA) ==================== */
 $("btn-factory-reset").addEventListener("click", () => {
   openConfirm(
     "Sistemi Sıfırla",
@@ -1155,7 +1159,12 @@ $("btn-factory-reset").addEventListener("click", () => {
         );
         showToast("Sistem ilk haline sıfırlandı!");
         await refreshAll();
-        await loadAllJobsAndRender();
+        if (!$("view-all-jobs").classList.contains("hidden")) {
+          await loadAllJobsAndRender();
+        }
+        if (!$("view-all-logs").classList.contains("hidden")) {
+          await loadAllLogsAndRender();
+        }
       } catch (err) {
         await logPanelAction("System", `Sıfırlama hatası: ${err.message}`, "error");
         showToast(`Sıfırlama hatası: ${err.message}`);
