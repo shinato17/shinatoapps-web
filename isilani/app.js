@@ -551,6 +551,8 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
         ? `<input type="checkbox" class="job-checkbox" data-job-id="${jobIdStr}" />`
         : "";
 
+      const descText = `${job.ai_reason ? `${job.ai_reason} — ` : ""}${job.raw_summary || ""}`.trim();
+
       return `
         <article class="job-card ${cardStatusClass}" data-id="${jobIdStr}">
           <div class="job-card-top">
@@ -561,21 +563,19 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               </div>
               <div class="job-title">${escapeHtml(job.title)}</div>
               <div class="job-company">${escapeHtml(job.company_name)}</div>
+              ${descText ? `<div class="job-desc">${escapeHtml(descText)}</div>` : ""}
             </div>
             <div class="job-right">
               <div class="job-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
               <div class="job-date">${formatDateTR(job.created_at)}</div>
               <div class="job-actions">
-                <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
-                <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
-                <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
+                <button class="btn-apply ${job.status === "applied" ? "is-active" : ""}" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
+                <button class="btn-later ${job.status === "later" ? "is-active" : ""}" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
+                <button class="btn-dismiss ${job.status === "dismissed" ? "is-active" : ""}" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
                 <a class="btn-link-bar" data-bg-open="1" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Arka planda yeni sekmede aç (Pop-up açmaz)" aria-label="Arka planda yeni sekmede aç"></a>
                 <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
               </div>
             </div>
-          </div>
-          <div class="job-desc">
-            ${escapeHtml(job.ai_reason ? `${job.ai_reason} — ` : "")}${escapeHtml(job.raw_summary || "")}
           </div>
           <div class="job-meta-footer">
             <span>${escapeHtml(job.erp_type || "ERP")} • ${escapeHtml(job.source || "")}</span>
@@ -598,9 +598,13 @@ function findKnownJob(rawId) {
   );
 }
 
-async function updateJobStatus(rawId, newStatus) {
+async function updateJobStatus(rawId, requestedStatus) {
   const job = findKnownJob(rawId);
+  // Aynı duruma tekrar basılırsa sıfırla ('new' / normal beyaz)
+  const newStatus = job && job.status === requestedStatus ? "new" : requestedStatus;
+
   const labelMap = {
+    new: "Normal (Sıfırlandı)",
     applied: "Başvuruldu",
     later: "Sonraya Ertelendi",
     dismissed: "Boşverildi",
@@ -629,15 +633,21 @@ async function updateJobStatus(rawId, newStatus) {
     .eq("id", job ? job.id : rawId);
 
   if (!error) {
-    showToast(`${label} olarak işaretlendi.`);
+    showToast(newStatus === "new" ? "İlan durumu sıfırlandı." : `${label} olarak işaretlendi.`);
     await logPanelAction(
       "Panel",
       `İlan '${label}' işaretlendi: ${job ? `${job.title} (${job.company_name})` : rawId}.`,
       "info"
     );
+    if (newStatus === "new") {
+      await loadDashboardJobs();
+    }
   } else {
     showToast(`Durum güncellenemedi: ${error.message}`);
     await loadDashboardJobs();
+    if (!$("view-all-jobs").classList.contains("hidden")) {
+      await loadAllJobsAndRender();
+    }
   }
 }
 

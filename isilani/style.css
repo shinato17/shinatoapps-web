@@ -202,10 +202,11 @@ input:disabled {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 20px;
 }
 
-/* Uzun başlıklar Başvurdum tuşuna kadar gelip alt satıra geçer, sadece o kartın boyu uzar */
+/* Sol blok: Şehir, başlık, firma ve hemen altında açıklama yazısı.
+   Maksimum Başvurdum butonunun soluna kadar gider; uzarsa alt satıra iner. */
 .job-left {
   flex: 1;
   min-width: 0;
@@ -233,6 +234,15 @@ input:disabled {
   font-weight: 600;
   color: #E2E7EC;
   overflow-wrap: break-word;
+}
+
+.job-desc {
+  font-size: 13px;
+  color: #E8EDF2;
+  line-height: 1.4;
+  margin-top: 4px;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .job-right {
@@ -287,7 +297,8 @@ input:disabled {
   color: var(--green);
 }
 
-.btn-apply:hover {
+.btn-apply:hover,
+.btn-apply.is-active {
   background: var(--green);
   color: #111;
 }
@@ -302,7 +313,8 @@ input:disabled {
   color: var(--yellow);
 }
 
-.btn-later:hover {
+.btn-later:hover,
+.btn-later.is-active {
   background: var(--yellow);
   color: #111;
 }
@@ -317,7 +329,8 @@ input:disabled {
   color: var(--red);
 }
 
-.btn-dismiss:hover {
+.btn-dismiss:hover,
+.btn-dismiss.is-active {
   background: var(--red);
   color: #FFF;
 }
@@ -371,14 +384,6 @@ input:disabled {
   background: rgba(127, 127, 127, 0.25);
 }
 
-.job-desc {
-  font-size: 13px;
-  color: #E8EDF2;
-  line-height: 1.4;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 6px;
-}
-
 .job-meta-footer {
   display: flex;
   flex-wrap: wrap;
@@ -386,6 +391,8 @@ input:disabled {
   gap: 8px;
   font-size: 12px;
   color: #CBD3DA;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 6px;
 }
 
 .hr-link {
@@ -1152,7 +1159,7 @@ input[type="range"] {
 
   .job-card-top {
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
 
   .job-right {
