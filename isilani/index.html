@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6.1" />
+  <link rel="stylesheet" href="style.css?v=6.2" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -144,16 +144,14 @@
           <button class="status-tab-btn tab-dismissed" data-status-filter="dismissed" type="button">Boşverdiklerim</button>
         </div>
 
-        <label class="checkbox-label">
-          <input type="checkbox" id="chk-block-deleted" checked />
-          <span>Silinen ilanları getirme</span>
-        </label>
         <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
         <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
-        <label class="checkbox-label">
-          <input type="checkbox" id="chk-visit-popup-bar" checked />
-          <span>İlana Git pop-up çıksın</span>
-        </label>
+
+        <!-- Sağ tarafa yaslı yan yana kare aç/kapa butonları -->
+        <div class="toolbar-toggle-group push-right">
+          <button id="btn-toggle-block-deleted" class="toggle-box-btn active" type="button">Silinen ilanları getirme</button>
+          <button id="btn-toggle-visit-popup" class="toggle-box-btn active" type="button">İlana Git pop-up çıksın</button>
+        </div>
       </div>
     </section>
 
@@ -291,6 +289,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6.1"></script>
+  <script src="app.js?v=6.2"></script>
 </body>
 </html>

@@ -202,14 +202,16 @@ input:disabled {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 16px;
 }
 
+/* Uzun başlıklar Başvurdum tuşuna kadar gelip alt satıra geçer, sadece o kartın boyu uzar */
 .job-left {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-width: 0;
 }
 
 .job-city {
@@ -222,19 +224,22 @@ input:disabled {
   font-weight: 700;
   color: #FFFFFF;
   line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .job-company {
   font-size: 14px;
   font-weight: 600;
   color: #E2E7EC;
+  overflow-wrap: break-word;
 }
 
 .job-right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -242,39 +247,26 @@ input:disabled {
   font-size: 17px;
   font-weight: 800;
   color: var(--yellow);
+  line-height: 1.15;
 }
 
 .job-date {
   font-size: 12px;
   color: #C8D0D8;
+  margin-bottom: 2px;
 }
 
-/* Sağ buton yerleşimi: Üstte Başvurdum | Sonra | Boşverdim;
-   Boşverdim'in 1 buton boyu (28px) altında aynı genişlikte İlana Git;
-   Onun altında aynı genişlikte arka plan sekme çubuğu */
+/* 3 sütunlu sıkı ızgara:
+   Satır 1: [Başvurdum] | [Sonra]            | [Boşverdim]
+   Satır 2: (boş)       | [Çizgi = Sonra]    | [İlana Git = Boşverdim] */
 .job-actions {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.job-actions-row {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: auto auto auto;
   gap: 5px;
-  justify-content: flex-end;
-  align-items: center;
+  align-items: stretch;
 }
 
-.job-link-stack {
-  margin-top: 28px;
-  width: 86px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.btn-apply, .btn-later, .btn-dismiss, .btn-link, .btn-copy {
+.btn-apply, .btn-later, .btn-dismiss, .btn-link, .btn-link-bar, .btn-copy {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -286,15 +278,41 @@ input:disabled {
   justify-content: center;
 }
 
-.btn-apply, .btn-later {
+.btn-apply {
+  grid-column: 1;
+  grid-row: 1;
   height: 28px;
   padding: 0 10px;
+  border: 1.5px solid var(--green);
+  color: var(--green);
+}
+
+.btn-apply:hover {
+  background: var(--green);
+  color: #111;
+}
+
+.btn-later {
+  grid-column: 2;
+  grid-row: 1;
+  height: 28px;
+  min-width: 58px;
+  padding: 0 10px;
+  border: 1.5px solid var(--yellow);
+  color: var(--yellow);
+}
+
+.btn-later:hover {
+  background: var(--yellow);
+  color: #111;
 }
 
 .btn-dismiss {
-  width: 86px;
+  grid-column: 3;
+  grid-row: 1;
   height: 28px;
-  padding: 0;
+  min-width: 86px;
+  padding: 0 10px;
   border: 1.5px solid var(--red);
   color: var(--red);
 }
@@ -304,33 +322,18 @@ input:disabled {
   color: #FFF;
 }
 
-.btn-link {
-  width: 86px;
-  height: 28px;
-  padding: 0;
-  border: 1.5px solid var(--blue);
-  background: rgba(63, 72, 204, 0.25);
-}
-
-.btn-link:hover {
-  background: rgba(63, 72, 204, 0.48);
-}
-
 .btn-link-bar {
-  width: 86px;
-  height: 12px;
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  height: 28px;
   border: 1.5px solid var(--blue);
   background: rgba(63, 72, 204, 0.22);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  text-decoration: none;
 }
 
 .btn-link-bar::after {
   content: "";
-  width: 30px;
+  width: 24px;
   height: 2px;
   background: #C8D0FF;
   border-radius: 1px;
@@ -344,24 +347,18 @@ input:disabled {
   background: #FFFFFF;
 }
 
-.btn-apply {
-  border: 1.5px solid var(--green);
-  color: var(--green);
+.btn-link {
+  grid-column: 3;
+  grid-row: 2;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1.5px solid var(--blue);
+  background: rgba(63, 72, 204, 0.25);
 }
 
-.btn-apply:hover {
-  background: var(--green);
-  color: #111;
-}
-
-.btn-later {
-  border: 1.5px solid var(--yellow);
-  color: var(--yellow);
-}
-
-.btn-later:hover {
-  background: var(--yellow);
-  color: #111;
+.btn-link:hover {
+  background: rgba(63, 72, 204, 0.48);
 }
 
 .btn-copy {
@@ -773,6 +770,33 @@ input[type="range"] {
 .status-tab-btn.tab-dismissed.active {
   border-color: var(--red);
   background: var(--red);
+  color: #FFFFFF;
+}
+
+/* Sağ tarafa yaslı kare aç/kapa butonları (Seçili = Mavi dolu, Seçili değil = Gri dolu) */
+.toolbar-toggle-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toggle-box-btn {
+  border: 1.5px solid var(--card-border);
+  background: #4A5056;
+  color: #E2E7EC;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle-box-btn:hover {
+  filter: brightness(1.08);
+}
+
+.toggle-box-btn.active {
+  border-color: var(--blue);
+  background: var(--blue);
   color: #FFFFFF;
 }
 

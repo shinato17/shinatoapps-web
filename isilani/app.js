@@ -53,6 +53,7 @@ const state = {
   dashboardJobs: [],
   allJobs: [],
   allJobsStatusFilter: "all",
+  blockDeletedEnabled: true,
   visitPopupEnabled: localStorage.getItem(VISIT_POPUP_STORAGE_KEY) !== "0",
   activeVisitJobId: null,
   logs: [],
@@ -173,17 +174,20 @@ function scrollToBottom(el) {
   });
 }
 
-function syncVisitPopupCheckboxes() {
-  const barChk = $("chk-visit-popup-bar");
+function syncToolbarToggleButtons() {
+  const delBtn = $("btn-toggle-block-deleted");
+  const popBtn = $("btn-toggle-visit-popup");
   const modChk = $("chk-visit-popup-modal");
-  if (barChk) barChk.checked = state.visitPopupEnabled;
+
+  if (delBtn) delBtn.classList.toggle("active", state.blockDeletedEnabled);
+  if (popBtn) popBtn.classList.toggle("active", state.visitPopupEnabled);
   if (modChk) modChk.checked = state.visitPopupEnabled;
 }
 
 function setVisitPopupEnabled(val) {
   state.visitPopupEnabled = Boolean(val);
   localStorage.setItem(VISIT_POPUP_STORAGE_KEY, state.visitPopupEnabled ? "1" : "0");
-  syncVisitPopupCheckboxes();
+  syncToolbarToggleButtons();
   logPanelAction(
     "Panel",
     `İlana Git pop-up ayarı: ${state.visitPopupEnabled ? "AÇIK" : "KAPALI"}.`,
@@ -258,7 +262,7 @@ function switchView(viewName) {
     scrollToBottom($("live-logs-box"));
     loadDashboardJobs();
   } else if (viewName === "all-jobs") {
-    syncVisitPopupCheckboxes();
+    syncToolbarToggleButtons();
     loadAllJobsAndRender();
   } else if (viewName === "all-logs") {
     loadAllLogsAndRender();
@@ -304,7 +308,7 @@ async function checkInitialSession() {
 function enterApp() {
   $("login-screen").classList.add("hidden");
   $("app-shell").classList.remove("hidden");
-  syncVisitPopupCheckboxes();
+  syncToolbarToggleButtons();
   switchView("dashboard");
   refreshAll();
   refreshTokensFromWorker(true);
@@ -562,15 +566,11 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               <div class="job-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
               <div class="job-date">${formatDateTR(job.created_at)}</div>
               <div class="job-actions">
-                <div class="job-actions-row">
-                  <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
-                  <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
-                  <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
-                </div>
-                <div class="job-link-stack">
-                  <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
-                  <a class="btn-link-bar" data-bg-open="1" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Arka planda yeni sekmede aç (Pop-up açmaz)" aria-label="Arka planda yeni sekmede aç"></a>
-                </div>
+                <button class="btn-apply" data-action="apply" data-id="${jobIdStr}" type="button">Başvurdum</button>
+                <button class="btn-later" data-action="later" data-id="${jobIdStr}" type="button">Sonra</button>
+                <button class="btn-dismiss" data-action="dismiss" data-id="${jobIdStr}" type="button">Boşverdim</button>
+                <a class="btn-link-bar" data-bg-open="1" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" title="Arka planda yeni sekmede aç (Pop-up açmaz)" aria-label="Arka planda yeni sekmede aç"></a>
+                <a class="btn-link" data-visit-id="${jobIdStr}" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">İlana Git</a>
               </div>
             </div>
           </div>
@@ -607,7 +607,6 @@ async function updateJobStatus(rawId, newStatus) {
   };
   const label = labelMap[newStatus] || newStatus;
 
-  // Ana ekranda: Başvurdum / Boşverdim anında kalkar, Sonra sarı renkle kalır
   if (newStatus === "applied" || newStatus === "dismissed") {
     state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== String(rawId));
   } else {
@@ -647,12 +646,11 @@ function openVisitActionModal(job) {
   state.activeVisitJobId = String(job.id);
   $("visit-modal-job-info").innerHTML =
     `<strong>${escapeHtml(job.title)}</strong><br/><span>${escapeHtml(job.company_name)} • ${escapeHtml(normalizeCityClient(job.location))} (${escapeHtml(job.ai_score)}/10)</span>`;
-  syncVisitPopupCheckboxes();
+  syncToolbarToggleButtons();
   $("modal-visit-action").classList.remove("hidden");
 }
 
 function handleJobCardClick(e) {
-  // 1. "İlana Git" (pop-up ayarı açıksa pop-up çıkar; altındaki mavi çubuk pop-up açmaz)
   const visitLink = e.target.closest("a[data-visit-id]");
   if (visitLink) {
     const job = findKnownJob(visitLink.dataset.visitId);
@@ -662,7 +660,6 @@ function handleJobCardClick(e) {
     return;
   }
 
-  // 2. Kart aksiyon butonları
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const action = btn.dataset.action;
@@ -709,7 +706,15 @@ $("btn-visit-dismissed").addEventListener("click", () => {
   if (id) updateJobStatus(id, "dismissed");
 });
 
-$("chk-visit-popup-bar").addEventListener("change", (e) => setVisitPopupEnabled(e.target.checked));
+$("btn-toggle-block-deleted").addEventListener("click", () => {
+  state.blockDeletedEnabled = !state.blockDeletedEnabled;
+  syncToolbarToggleButtons();
+});
+
+$("btn-toggle-visit-popup").addEventListener("click", () => {
+  setVisitPopupEnabled(!state.visitPopupEnabled);
+});
+
 $("chk-visit-popup-modal").addEventListener("change", (e) => setVisitPopupEnabled(e.target.checked));
 
 /* ==================== SAĞ PANEL KONTROLLERİ ==================== */
@@ -1046,7 +1051,7 @@ $("filter-sort").addEventListener("change", applyAllJobsFilters);
 
 async function deleteJobsByIds(rawIds) {
   if (!rawIds.length) return;
-  const blockForever = $("chk-block-deleted").checked;
+  const blockForever = state.blockDeletedEnabled;
   const idSet = new Set(rawIds.map(String));
   const targetJobs = state.allJobs.filter((j) => idSet.has(String(j.id)));
   const dbIds = targetJobs.map((j) => j.id);
