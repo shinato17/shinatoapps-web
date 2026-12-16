@@ -4,6 +4,12 @@ const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.de
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
 
+const LINKEDIN_WEEKLY_POST_URLS = [
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=SAP%20i%C5%9F%20ilan%C4%B1&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=ERP%20i%C5%9F%20ilan%C4%B1&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=SAP%20yeti%C5%9Ftirilmek%20%C3%BCzere&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+];
+
 const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "SAP", category: "erp" },
   { keyword: "SAP Business One", category: "erp" },
@@ -40,7 +46,6 @@ const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "Application Support", category: "role" },
 ];
 
-
 const DEFAULT_BLOCKED_KEYWORDS = [
   { keyword: "Senior", scope: "title" },
   { keyword: "Sr.", scope: "title" },
@@ -58,6 +63,7 @@ const DEFAULT_BLOCKED_KEYWORDS = [
   { keyword: "Head of", scope: "title" },
   { keyword: "5+ yıl", scope: "title" },
   { keyword: "Muhasebe Elemanı", scope: "title" },
+  { keyword: "Payroll", scope: "title" },
 ];
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
@@ -366,42 +372,41 @@ async function refreshTokensFromWorker(silent = false) {
   }
 }
 
-function applyScanningLockUI(isRunning) {
-  const panel = $("settings-panel");
-  if (!panel) return;
-  const scanBtn = $("btn-manual-scan");
-
-  panel.querySelectorAll("button, input").forEach((el) => {
-    if (el.id === "btn-manual-scan") {
-      el.disabled = false;
-    } else {
-      el.disabled = isRunning;
-    }
-  });
-
+function applyScanButtonState(btn, isRunning) {
+  if (!btn) return;
+  btn.disabled = false;
   if (isRunning) {
-    scanBtn.textContent = "İptal";
-    scanBtn.classList.remove("outline-yellow-btn");
-    scanBtn.classList.add("cancel-scan-btn");
+    btn.textContent = "İptal";
+    btn.classList.remove("outline-yellow-btn");
+    btn.classList.add("cancel-scan-btn");
   } else {
-    scanBtn.textContent = "Manuel Arama";
-    scanBtn.classList.remove("cancel-scan-btn");
-    scanBtn.classList.add("outline-yellow-btn");
+    btn.textContent = "Manuel Arama";
+    btn.classList.remove("cancel-scan-btn");
+    btn.classList.add("outline-yellow-btn");
   }
 }
 
-async function loadSettings() {
-  const { data, error } = await sb.from("bot_settings").select("*").eq("id", 1).single();
-  if (error || !data) return;
-  state.settings = data;
+function applyScanningLockUI(isRunning) {
+  const panel = $("settings-panel");
+  if (panel) {
+    panel.querySelectorAll("button, input").forEach((el) => {
+      if (el.id === "btn-manual-scan" || el.id === "btn-linkedin-posts") {
+        el.disabled = false;
+      } else {
+        el.disabled = isRunning;
+      }
+    });
+  }
 
-  const isRunning = Boolean(data.is_running);
-  const progress = Math.max(0, Math.min(100, Number(data.scan_progress ?? (isRunning ? 5 : 0))));
+  const mobStatusBtn = $("btn-mobile-system-status");
+  if (mobStatusBtn) mobStatusBtn.disabled = isRunning;
 
-  const statusBtn = $("btn-system-status");
-  const fillEl = $("status-progress-fill");
-  const labelEl = $("status-btn-label");
+  applyScanButtonState($("btn-manual-scan"), isRunning);
+  applyScanButtonState($("btn-mobile-manual-scan"), isRunning);
+}
 
+function syncStatusButtonUI(statusBtn, fillEl, labelEl, data, isRunning, progress) {
+  if (!statusBtn || !fillEl || !labelEl) return;
   statusBtn.classList.remove("status-active", "status-inactive", "status-error", "status-running");
   if (isRunning) {
     statusBtn.classList.add("status-running");
@@ -420,9 +425,35 @@ async function loadSettings() {
       statusBtn.classList.add("status-inactive");
     }
   }
+}
 
-  const pScore = Number(data.min_panel_score ?? 1);
-  const tScore = Number(data.min_telegram_score ?? 5);
+async function loadSettings() {
+  const { data, error } = await sb.from("bot_settings").select("*").eq("id", 1).single();
+  if (error || !data) return;
+  state.settings = data;
+
+  const isRunning = Boolean(data.is_running);
+  const progress = Math.max(0, Math.min(100, Number(data.scan_progress ?? (isRunning ? 5 : 0))));
+
+  syncStatusButtonUI(
+    $("btn-system-status"),
+    $("status-progress-fill"),
+    $("status-btn-label"),
+    data,
+    isRunning,
+    progress
+  );
+  syncStatusButtonUI(
+    $("btn-mobile-system-status"),
+    $("mobile-status-progress-fill"),
+    $("mobile-status-btn-label"),
+    data,
+    isRunning,
+    progress
+  );
+
+  const pScore = Number(data.min_panel_score ?? 5);
+  const tScore = Number(data.min_telegram_score ?? 7);
   if (document.activeElement !== $("slider-panel-score")) {
     $("slider-panel-score").value = pScore;
   }
@@ -453,7 +484,7 @@ async function loadSettings() {
 }
 
 async function loadDashboardJobs() {
-  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 1) : 1;
+  const minScore = state.settings ? Number(state.settings.min_panel_score ?? 5) : 5;
   const { data, error } = await sb
     .from("jobs")
     .select("*")
@@ -741,18 +772,39 @@ $("btn-toggle-visit-popup").addEventListener("click", () => {
 
 $("chk-visit-popup-modal").addEventListener("change", (e) => setVisitPopupEnabled(e.target.checked));
 
-/* ==================== SAĞ PANEL KONTROLLERİ ==================== */
-$("btn-system-status").addEventListener("click", async () => {
+/* ==================== SAĞ PANEL & MOBİL KONTROLLERİ ==================== */
+async function handleSystemStatusClick() {
   if (!state.settings || state.settings.is_running) return;
   if (state.settings.last_status === "error") {
     await sb.from("bot_settings").update({ last_status: "ok", is_system_active: true }).eq("id", 1);
     await logPanelAction("Panel", "Hata durumu temizlendi, sistem tekrar AKTİF yapıldı.", "success");
+    showToast("Sistem tekrar AKTİF.");
   } else {
     const nextVal = !state.settings.is_system_active;
     await sb.from("bot_settings").update({ is_system_active: nextVal }).eq("id", 1);
     await logPanelAction("Panel", `Sistem durumu değiştirildi: ${nextVal ? "AKTİF" : "KAPALI"}.`, "info");
+    showToast(nextVal ? "Sistem AKTİF." : "Sistem KAPALI.");
   }
   await loadSettings();
+}
+
+$("btn-system-status").addEventListener("click", handleSystemStatusClick);
+$("btn-mobile-system-status").addEventListener("click", handleSystemStatusClick);
+
+$("btn-linkedin-posts").addEventListener("click", () => {
+  let opened = 0;
+  for (const url of LINKEDIN_WEEKLY_POST_URLS) {
+    const win = window.open(url, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (_) {}
+      opened++;
+    }
+  }
+  if (opened < LINKEDIN_WEEKLY_POST_URLS.length) {
+    showToast("Tarayıcı ekstra sekmeleri engelledi — adres çubuğundan pop-up izni ver.", 4200);
+  } else {
+    showToast("3 haftalık LinkedIn gönderi araması açıldı.");
+  }
 });
 
 $("slider-panel-score").addEventListener("input", (e) => {
@@ -963,9 +1015,11 @@ async function triggerWorkflow(mode) {
 
 async function cancelRunningScan() {
   if (!state.session) return;
-  const scanBtn = $("btn-manual-scan");
-  scanBtn.disabled = true;
-  scanBtn.textContent = "İptal ediliyor...";
+  [$("btn-manual-scan"), $("btn-mobile-manual-scan")].forEach((b) => {
+    if (!b) return;
+    b.disabled = true;
+    b.textContent = "İptal ediliyor...";
+  });
   try {
     const resp = await fetch(`${WORKER_URL}/cancel`, {
       method: "POST",
@@ -985,18 +1039,22 @@ async function cancelRunningScan() {
   }
 }
 
-$("btn-manual-scan").addEventListener("click", () => {
+function handleManualScanClick() {
   if (state.settings && state.settings.is_running) {
     cancelRunningScan();
   } else {
     triggerWorkflow("manual");
   }
-});
+}
+
+$("btn-manual-scan").addEventListener("click", handleManualScanClick);
+$("btn-mobile-manual-scan").addEventListener("click", handleManualScanClick);
 
 $("btn-run-test").addEventListener("click", () => triggerWorkflow("test"));
 
 /* ==================== TÜM İLANLAR & TÜM LOGLAR ==================== */
 $("btn-go-all-jobs").addEventListener("click", () => switchView("all-jobs"));
+$("btn-mobile-all-jobs").addEventListener("click", () => switchView("all-jobs"));
 $("btn-go-all-logs").addEventListener("click", () => switchView("all-logs"));
 document.querySelectorAll(".back-home-btn").forEach((b) => {
   b.addEventListener("click", () => switchView("dashboard"));

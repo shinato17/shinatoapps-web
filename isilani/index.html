@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6.3" />
+  <link rel="stylesheet" href="style.css?v=6.4" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -30,6 +30,14 @@
     <!-- ==================== ANA PANEL ==================== -->
     <main id="view-dashboard" class="dashboard-grid">
 
+      <!-- MOBİL ÜST BAR: SİSTEM AKTİF / KAPALI / CANLI YÜZDE -->
+      <div class="mobile-top-bar">
+        <button id="btn-mobile-system-status" class="status-btn status-active" type="button">
+          <span id="mobile-status-progress-fill" class="status-progress-fill"></span>
+          <span id="mobile-status-btn-label" class="status-btn-label">Sistem Aktif</span>
+        </button>
+      </div>
+
       <!-- SOL ÜST: İLANLAR (Sadece Kriter Üstü Yeni + Sonraya Ertelenenler, En Yüksek Puan En Üstte) -->
       <section class="panel-box jobs-panel">
         <div id="dashboard-jobs-list" class="jobs-scroll">
@@ -51,16 +59,16 @@
           <div class="slider-row">
             <div class="slider-header">
               <span>Kaç Puan Üstü Listelensin?</span>
-              <strong id="val-panel-score">1/10</strong>
+              <strong id="val-panel-score">5/10</strong>
             </div>
-            <input type="range" id="slider-panel-score" min="1" max="10" value="1" />
+            <input type="range" id="slider-panel-score" min="1" max="10" value="5" />
           </div>
           <div class="slider-row">
             <div class="slider-header">
               <span>Telegram Bildirim Puanı</span>
-              <strong id="val-tg-score">5/10</strong>
+              <strong id="val-tg-score">7/10</strong>
             </div>
-            <input type="range" id="slider-tg-score" min="1" max="10" value="5" />
+            <input type="range" id="slider-tg-score" min="1" max="10" value="7" />
           </div>
         </div>
 
@@ -86,10 +94,15 @@
           </div>
         </div>
 
-        <!-- 5. Anahtar Kelimeler -->
-        <button id="btn-open-keywords" class="outline-gray-btn full-btn" type="button">
-          Anahtar Kelimeler
-        </button>
+        <!-- 5. Anahtar Kelimeler & LinkedIn Haftalık Gönderiler -->
+        <div class="kw-linkedin-stack">
+          <button id="btn-open-keywords" class="outline-gray-btn full-btn compact-btn" type="button">
+            Anahtar Kelimeler
+          </button>
+          <button id="btn-linkedin-posts" class="outline-linkedin-btn full-btn compact-btn" type="button" title="SAP, ERP ve Yetiştirilmek Üzere son 7 günlük LinkedIn gönderilerini 3 sekmede açar">
+            LinkedIn Gönderileri (Son 7 Gün)
+          </button>
+        </div>
 
         <!-- 6. Tüm İlanlar & Loglar -->
         <div class="inner-box nav-box">
@@ -112,6 +125,12 @@
           <div class="log-line log-even">Sistem logları bağlanıyor...</div>
         </div>
       </section>
+
+      <!-- MOBİL ALT BAR: SOLDA TÜM İLANLAR | SAĞDA MANUEL ARAMA -->
+      <div class="mobile-bottom-bar">
+        <button id="btn-mobile-all-jobs" class="outline-gray-btn" type="button">Tüm İlanlar</button>
+        <button id="btn-mobile-manual-scan" class="outline-yellow-btn" type="button">Manuel Arama</button>
+      </div>
 
     </main>
 
@@ -289,6 +308,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6.3"></script>
+  <script src="app.js?v=6.4"></script>
 </body>
 </html>

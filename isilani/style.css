@@ -39,6 +39,12 @@ input:disabled {
   cursor: not-allowed;
 }
 
+/* Masaüstünde mobil barlar gizli */
+.mobile-top-bar,
+.mobile-bottom-bar {
+  display: none;
+}
+
 /* ==================== LOGIN ==================== */
 .login-screen {
   height: 100%;
@@ -143,7 +149,7 @@ input:disabled {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   overflow: hidden;
 }
 
@@ -205,8 +211,6 @@ input:disabled {
   gap: 20px;
 }
 
-/* Sol blok: Şehir, başlık, firma ve hemen altında açıklama yazısı.
-   Maksimum Başvurdum butonunun soluna kadar gider; uzarsa alt satıra iner. */
 .job-left {
   flex: 1;
   min-width: 0;
@@ -266,9 +270,6 @@ input:disabled {
   margin-bottom: 2px;
 }
 
-/* 3 sütunlu sıkı ızgara:
-   Satır 1: [Başvurdum] | [Sonra]            | [Boşverdim]
-   Satır 2: (boş)       | [Çizgi = Sonra]    | [İlana Git = Boşverdim] */
 .job-actions {
   display: grid;
   grid-template-columns: auto auto auto;
@@ -474,10 +475,10 @@ input:disabled {
 
 .inner-box {
   border: 2px solid var(--blue);
-  padding: 6px 8px;
+  padding: 5px 8px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -525,6 +526,28 @@ input[type="range"] {
   font-size: 12.5px !important;
 }
 
+.kw-linkedin-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.outline-linkedin-btn {
+  border: 2px solid #4A8FE7;
+  background: rgba(74, 143, 231, 0.14);
+  color: #9CC5FF;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.outline-linkedin-btn:hover:not(:disabled) {
+  background: #4A8FE7;
+  color: #111111;
+}
+
 .credits-box {
   flex-direction: row !important;
   align-items: center;
@@ -537,7 +560,7 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 13.5px;
   color: #FFFFFF;
 }
@@ -569,7 +592,7 @@ input[type="range"] {
 
 .mini-gray-btn {
   width: 100%;
-  height: 26px;
+  height: 25px;
   padding: 0 6px !important;
   font-size: 12.5px !important;
   font-weight: 600;
@@ -719,7 +742,6 @@ input[type="range"] {
   gap: 8px;
 }
 
-/* Log sayfası alt barı: Ortada Kopyala + Logları Sil, sağ alt köşede Sistemi Sıfırla */
 .logs-bottom-toolbar {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -780,7 +802,6 @@ input[type="range"] {
   color: #FFFFFF;
 }
 
-/* Sağ tarafa yaslı kare aç/kapa butonları (Seçili = Mavi dolu, Seçili değil = Gri dolu) */
 .toolbar-toggle-group {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1116,7 +1137,7 @@ input[type="range"] {
   z-index: 2000;
 }
 
-/* ==================== MOBİL: TAM OTURAN %60 İLANLAR / %40 LOGLAR ==================== */
+/* ==================== MOBİL: SİSTEM AKTİF + İLANLAR + LOGLAR + ÇİZGİ + ALT BAR ==================== */
 @media (max-width: 768px) {
   .app-shell {
     height: 100dvh;
@@ -1126,7 +1147,7 @@ input[type="range"] {
   .dashboard-grid {
     height: 100%;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 60fr) minmax(0, 40fr);
+    grid-template-rows: auto minmax(0, 62fr) minmax(0, 38fr) auto;
     gap: 6px;
   }
 
@@ -1134,14 +1155,44 @@ input[type="range"] {
     display: none !important;
   }
 
-  .jobs-panel {
+  .mobile-top-bar {
+    display: block;
     grid-column: 1 / 2;
     grid-row: 1 / 2;
   }
 
-  .logs-panel {
+  .mobile-top-bar .status-btn {
+    height: 36px;
+    font-size: 15px;
+  }
+
+  .jobs-panel {
     grid-column: 1 / 2;
     grid-row: 2 / 3;
+  }
+
+  .logs-panel {
+    grid-column: 1 / 2;
+    grid-row: 3 / 4;
+  }
+
+  .mobile-bottom-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    grid-column: 1 / 2;
+    grid-row: 4 / 5;
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    padding-top: 6px;
+  }
+
+  .mobile-bottom-bar button {
+    height: 36px;
+    padding: 0 8px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .jobs-scroll {
@@ -1170,6 +1221,16 @@ input[type="range"] {
   .logs-scroll {
     padding: 6px 8px;
     font-size: 11.5px;
+  }
+
+  /* Mobilde Tüm İlanlar sayfası sade kalsın (en yüksek puan en üstte, alt bar gizli) */
+  #view-all-jobs .bottom-toolbar,
+  #view-all-jobs .job-checkbox {
+    display: none !important;
+  }
+
+  .subpage-header h2 {
+    font-size: 14px;
   }
 
   .logs-bottom-toolbar {
