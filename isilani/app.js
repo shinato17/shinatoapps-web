@@ -151,7 +151,7 @@ function foldTr(str) {
 
 function normalizeCityClient(rawLoc) {
   const f = foldTr(rawLoc);
-  if (!f || f === "turkiye" || f === "turkey" || f === "tr") return "Türkiye";
+  if (!f || f === "turkiye" || f === "turkey" || f === "tr" || f === "belirsiz") return "Belirsiz";
   if (f.includes("ankara")) return "Ankara";
   if (f.includes("istanbul")) {
     if (f.includes("asya") || f.includes("anadolu")) return "İstanbul (Asya)";
@@ -164,7 +164,7 @@ function normalizeCityClient(rawLoc) {
   if (f.includes("eskisehir")) return "Eskişehir";
   if (f.includes("sakarya")) return "Sakarya";
   if (f.includes("remote") || f.includes("uzaktan")) return "Remote";
-  return String(rawLoc).split(",")[0].trim() || "Türkiye";
+  return String(rawLoc).split(",")[0].trim() || "Belirsiz";
 }
 
 function scrollToBottom(el) {
@@ -600,7 +600,6 @@ function findKnownJob(rawId) {
 
 async function updateJobStatus(rawId, requestedStatus) {
   const job = findKnownJob(rawId);
-  // Aynı duruma tekrar basılırsa sıfırla ('new' / normal beyaz)
   const newStatus = job && job.status === requestedStatus ? "new" : requestedStatus;
 
   const labelMap = {
