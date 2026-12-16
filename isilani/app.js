@@ -5,9 +5,9 @@ const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
 
 const LINKEDIN_WEEKLY_POST_URLS = [
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=SAP%20i%C5%9F%20ilan%C4%B1&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=ERP%20i%C5%9F%20ilan%C4%B1&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=SAP%20yeti%C5%9Ftirilmek%20%C3%BCzere&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22ekip%20arkada%C5%9F%C4%B1%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22ar%C4%B1yoruz%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22yeti%C5%9Ftirilmek%20%C3%BCzere%22%20OR%20%22yeni%20mezun%22%20OR%20%22uzman%20yard%C4%B1mc%C4%B1s%C4%B1%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22Detaysoft%22%20OR%20%22NTT%20DATA%22%20OR%20%22Solvia%22%20OR%20%22Renova%22%20OR%20%22MBIS%22%20OR%20%22Vektora%22%20OR%20%22Ko%C3%A7Sistem%22)%20AND%20(%22ar%C4%B1yoruz%22%20OR%20%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22yeti%C5%9Ftirilmek%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
 ];
 
 const DEFAULT_APPROVED_KEYWORDS = [
