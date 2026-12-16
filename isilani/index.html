@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6.4" />
+  <link rel="stylesheet" href="style.css?v=6.5" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -94,13 +94,16 @@
           </div>
         </div>
 
-        <!-- 5. Anahtar Kelimeler & LinkedIn Haftalık Gönderiler -->
+        <!-- 5. Anahtar Kelimeler, LinkedIn Gönderileri & Dönüş İstatistiği -->
         <div class="kw-linkedin-stack">
-          <button id="btn-open-keywords" class="outline-gray-btn full-btn compact-btn" type="button">
+          <button id="btn-open-keywords" class="outline-gray-btn full-btn tight-btn" type="button">
             Anahtar Kelimeler
           </button>
-          <button id="btn-linkedin-posts" class="outline-linkedin-btn full-btn compact-btn" type="button" title="SAP, ERP ve Yetiştirilmek Üzere son 7 günlük LinkedIn gönderilerini 3 sekmede açar">
+          <button id="btn-linkedin-posts" class="outline-linkedin-btn full-btn tight-btn" type="button" title="SAP, ERP ve Partner firmaların son 7 günlük LinkedIn gönderilerini 3 sekmede açar">
             LinkedIn Gönderileri (Son 7 Gün)
+          </button>
+          <button id="btn-open-stats" class="outline-stats-btn full-btn tight-btn" type="button">
+            Dönüş İstatistiği
           </button>
         </div>
 
@@ -134,6 +137,29 @@
 
     </main>
 
+    <!-- ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== -->
+    <section id="view-stats" class="subpage hidden">
+      <div class="subpage-header">
+        <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
+        <h2>DÖNÜŞ İSTATİSTİĞİ</h2>
+        <span id="stats-header-badge" class="badge-count">0 başvuru</span>
+      </div>
+
+      <div class="stats-grid subpage-body">
+        <!-- SOL: BAŞVURDUKLARIM (ŞİRKET İSMİNE GÖRE SIRALI) -->
+        <section class="panel-box stats-list-panel">
+          <div class="stats-panel-bar">
+            <span>Başvurduklarım (Şirket Adına Göre A→Z)</span>
+            <span id="stats-applied-subcount" class="muted-hint">0 kayıt</span>
+          </div>
+          <div id="stats-applied-list" class="jobs-scroll"></div>
+        </section>
+
+        <!-- SAĞ: DÖNÜŞ & BAŞVURU YÜZDELERİ -->
+        <aside id="stats-summary-box" class="panel-box stats-summary-panel"></aside>
+      </div>
+    </section>
+
     <!-- ==================== TÜM İLANLAR SAYFASI ==================== -->
     <section id="view-all-jobs" class="subpage hidden">
       <div class="subpage-header">
@@ -146,6 +172,25 @@
 
       <div class="panel-box bottom-toolbar">
         <input type="text" id="filter-search" placeholder="Unvan veya firma ara..." />
+
+        <!-- SAHİBİNDEN TARZI YUKARI AÇILAN PUAN FİLTRESİ -->
+        <div id="score-filter-wrap" class="score-filter-wrap">
+          <button id="btn-score-filter" class="score-filter-btn" type="button">
+            <span>Puan Filtresi</span>
+            <span id="score-filter-badge" class="score-filter-badge">Tümü</span>
+            <span class="score-filter-arrow">▲</span>
+          </button>
+
+          <div id="score-filter-drawer" class="score-filter-drawer hidden">
+            <div class="score-drawer-title">Puan Seçimi (1–10)</div>
+            <div id="score-filter-options" class="score-drawer-list"></div>
+            <div class="score-drawer-actions">
+              <button id="btn-scores-select-all" class="score-drawer-btn-all" type="button">Tümünü Seç</button>
+              <button id="btn-scores-clear-all" class="score-drawer-btn-none" type="button">Hiçbirini Seçme</button>
+            </div>
+          </div>
+        </div>
+
         <select id="filter-city">
           <option value="">Tüm Şehirler</option>
         </select>
@@ -308,6 +353,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6.4"></script>
+  <script src="app.js?v=6.5"></script>
 </body>
 </html>

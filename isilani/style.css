@@ -39,7 +39,6 @@ input:disabled {
   cursor: not-allowed;
 }
 
-/* Masaüstünde mobil barlar gizli */
 .mobile-top-bar,
 .mobile-bottom-bar {
   display: none;
@@ -145,11 +144,11 @@ input:disabled {
 .settings-panel {
   grid-column: 2 / 3;
   grid-row: 1 / 2;
-  padding: 7px;
+  padding: 6px 7px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
+  gap: 4px;
   overflow: hidden;
 }
 
@@ -421,9 +420,9 @@ input:disabled {
   position: relative;
   overflow: hidden;
   width: 100%;
-  height: 36px;
+  height: 34px;
   padding: 0 8px;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   background: transparent;
   cursor: pointer;
@@ -475,37 +474,37 @@ input:disabled {
 
 .inner-box {
   border: 2px solid var(--blue);
-  padding: 5px 8px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .slider-header {
   display: flex;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--yellow);
 }
 
 input[type="range"] {
   width: 100%;
-  height: 16px;
+  height: 15px;
   accent-color: var(--yellow);
   cursor: pointer;
 }
 
 .tg-toggle-btn {
   width: 100%;
-  padding: 5px 6px;
-  font-size: 13px;
+  padding: 4px 6px;
+  font-size: 12.5px;
   font-weight: 700;
   background: transparent;
   cursor: pointer;
@@ -522,14 +521,20 @@ input[type="range"] {
 }
 
 .compact-btn {
-  padding: 5px 8px !important;
-  font-size: 12.5px !important;
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+}
+
+.tight-btn {
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  line-height: 1.2;
 }
 
 .kw-linkedin-stack {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -537,14 +542,29 @@ input[type="range"] {
   border: 2px solid #4A8FE7;
   background: rgba(74, 143, 231, 0.14);
   color: #9CC5FF;
-  padding: 6px 8px;
-  font-size: 13px;
+  padding: 5px 8px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .outline-linkedin-btn:hover:not(:disabled) {
   background: #4A8FE7;
+  color: #111111;
+}
+
+.outline-stats-btn {
+  border: 2px solid var(--green);
+  background: rgba(42, 217, 93, 0.12);
+  color: var(--green);
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.outline-stats-btn:hover:not(:disabled) {
+  background: var(--green);
   color: #111111;
 }
 
@@ -560,8 +580,8 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
-  font-size: 13.5px;
+  gap: 4px;
+  font-size: 13px;
   color: #FFFFFF;
 }
 
@@ -586,15 +606,15 @@ input[type="range"] {
   width: 82px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
 .mini-gray-btn {
   width: 100%;
-  height: 25px;
+  height: 23px;
   padding: 0 6px !important;
-  font-size: 12.5px !important;
+  font-size: 12px !important;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -605,8 +625,8 @@ input[type="range"] {
   border: 2px solid var(--card-border);
   background: transparent;
   color: #FFFFFF;
-  padding: 6px 8px;
-  font-size: 13px;
+  padding: 5px 8px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -619,8 +639,8 @@ input[type="range"] {
   border: 2px solid var(--yellow);
   background: transparent;
   color: var(--yellow);
-  padding: 6px 8px;
-  font-size: 13px;
+  padding: 5px 8px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -669,7 +689,7 @@ input[type="range"] {
   align-items: center;
   justify-content: center;
   text-align: center;
-  height: 36px;
+  height: 34px;
   padding: 0 4px;
   font-size: 12px;
   white-space: nowrap;
@@ -734,12 +754,353 @@ input[type="range"] {
   min-height: 0;
 }
 
+/* ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 350px;
+  gap: 10px;
+  min-height: 0;
+}
+
+.stats-list-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stats-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  font-weight: 700;
+  color: #E8EDF2;
+}
+
+.stats-app-card {
+  border: 2px solid var(--card-border);
+  background: var(--card-bg);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stats-app-card.has-callback {
+  border-color: var(--green);
+}
+
+.stats-app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.stats-company-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+}
+
+.stats-app-card.has-callback .stats-company-name {
+  color: var(--green);
+}
+
+.stats-job-sub {
+  font-size: 13px;
+  color: #CBD3DA;
+  margin-top: 2px;
+}
+
+.stats-mail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stats-mail-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--yellow);
+}
+
+.stats-mail-input {
+  width: 100%;
+  background: #1D2022;
+  border: 1.5px solid var(--card-border);
+  color: #FFFFFF;
+  padding: 7px 10px;
+  font-size: 13px;
+  outline: none;
+}
+
+.stats-mail-input:focus {
+  border-color: var(--blue);
+}
+
+.stats-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.btn-callback-toggle {
+  border: 2px solid var(--card-border);
+  background: transparent;
+  color: #E2E7EC;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-callback-toggle:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.btn-callback-toggle.is-replied {
+  border-color: var(--green);
+  background: var(--green);
+  color: #111111;
+}
+
+.stats-summary-panel {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.stat-metric-box {
+  border: 1.5px solid var(--blue);
+  background: #1F2224;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-metric-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--yellow);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.stat-big-percent {
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--green);
+  line-height: 1.1;
+}
+
+.stat-big-percent.is-blue {
+  color: #7FB3FF;
+}
+
+.stat-bar-track {
+  width: 100%;
+  height: 10px;
+  background: #35393D;
+  overflow: hidden;
+  display: flex;
+}
+
+.stat-bar-fill-green {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s ease;
+}
+
+.stat-bar-fill-red {
+  height: 100%;
+  background: var(--red);
+  transition: width 0.3s ease;
+}
+
+.stat-bar-fill-blue {
+  height: 100%;
+  background: #4A8FE7;
+  transition: width 0.3s ease;
+}
+
+.stat-kv-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #DCE2E8;
+}
+
+.stat-story-line {
+  font-size: 12.5px;
+  color: #AAB8C2;
+  line-height: 1.45;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 6px;
+}
+
+.stat-replied-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stat-replied-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green);
+  border: 1px solid var(--green);
+  padding: 2px 8px;
+}
+
+/* ==================== ALT ARAÇ ÇUBUĞU & PUAN FİLTRESİ ÇEKMECESİ ==================== */
 .bottom-toolbar {
   padding: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.score-filter-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.score-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #1D2022;
+  border: 1.5px solid var(--yellow);
+  color: #FFFFFF;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.score-filter-btn:hover {
+  background: rgba(255, 201, 14, 0.14);
+}
+
+.score-filter-badge {
+  color: var(--yellow);
+  font-weight: 700;
+}
+
+.score-filter-arrow {
+  font-size: 10px;
+  color: var(--yellow);
+}
+
+.score-filter-drawer {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: 245px;
+  background: #1E2124;
+  border: 2px solid var(--blue);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+}
+
+.score-drawer-title {
+  padding: 8px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--yellow);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.score-drawer-list {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.score-drawer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 11px;
+  font-size: 13px;
+  color: #F2F4F8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.score-drawer-item:hover {
+  background: rgba(63, 72, 204, 0.28);
+}
+
+.score-drawer-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-drawer-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--yellow);
+  cursor: pointer;
+}
+
+.score-drawer-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.score-drawer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: #181B1D;
+}
+
+.score-drawer-btn-all {
+  border: 1.5px solid var(--green);
+  background: transparent;
+  color: var(--green);
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.score-drawer-btn-all:hover {
+  background: var(--green);
+  color: #111111;
+}
+
+.score-drawer-btn-none {
+  border: 1.5px solid var(--red);
+  background: transparent;
+  color: var(--red);
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.score-drawer-btn-none:hover {
+  background: var(--red);
+  color: #FFFFFF;
 }
 
 .logs-bottom-toolbar {
@@ -1137,7 +1498,7 @@ input[type="range"] {
   z-index: 2000;
 }
 
-/* ==================== MOBİL: SİSTEM AKTİF + İLANLAR + LOGLAR + ÇİZGİ + ALT BAR ==================== */
+/* ==================== MOBİL ==================== */
 @media (max-width: 768px) {
   .app-shell {
     height: 100dvh;
@@ -1223,10 +1584,23 @@ input[type="range"] {
     font-size: 11.5px;
   }
 
-  /* Mobilde Tüm İlanlar sayfası sade kalsın (en yüksek puan en üstte, alt bar gizli) */
   #view-all-jobs .bottom-toolbar,
   #view-all-jobs .job-checkbox {
     display: none !important;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .stats-summary-panel {
+    grid-row: 1 / 2;
+    max-height: 36dvh;
+  }
+
+  .stats-list-panel {
+    grid-row: 2 / 3;
   }
 
   .subpage-header h2 {

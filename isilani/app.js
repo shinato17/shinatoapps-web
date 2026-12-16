@@ -3,6 +3,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tIxGTY9z_odsz9Mx7godZw_w-a1aDVT
 const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.dev";
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
+const CALLBACK_META_STORAGE_KEY = "radar_callback_meta_v1";
 
 const LINKEDIN_WEEKLY_POST_URLS = [
   "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22ekip%20arkada%C5%9F%C4%B1%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22ar%C4%B1yoruz%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
@@ -68,15 +69,32 @@ const DEFAULT_BLOCKED_KEYWORDS = [
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+function loadLocalCallbackMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(CALLBACK_META_STORAGE_KEY) || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveLocalCallbackMeta(map) {
+  try {
+    localStorage.setItem(CALLBACK_META_STORAGE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
 const state = {
   session: null,
   settings: null,
   dashboardJobs: [],
   allJobs: [],
   allJobsStatusFilter: "all",
+  selectedScores: new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
   blockDeletedEnabled: true,
   visitPopupEnabled: localStorage.getItem(VISIT_POPUP_STORAGE_KEY) !== "0",
   activeVisitJobId: null,
+  callbackMetaCache: loadLocalCallbackMeta(),
+  dbCallbackColumnsMissing: false,
   logs: [],
   allLogs: [],
   approvedKeywords: [],
@@ -273,8 +291,15 @@ function closeConfirm() {
   $("modal-confirm").classList.add("hidden");
 }
 
+function closeScoreDrawer() {
+  const drawer = $("score-filter-drawer");
+  if (drawer) drawer.classList.add("hidden");
+}
+
 function switchView(viewName) {
+  closeScoreDrawer();
   $("view-dashboard").classList.toggle("hidden", viewName !== "dashboard");
+  $("view-stats").classList.toggle("hidden", viewName !== "stats");
   $("view-all-jobs").classList.toggle("hidden", viewName !== "all-jobs");
   $("view-all-logs").classList.toggle("hidden", viewName !== "all-logs");
 
@@ -282,6 +307,8 @@ function switchView(viewName) {
     state.userScrolledLogsUp = false;
     scrollToBottom($("live-logs-box"));
     loadDashboardJobs();
+  } else if (viewName === "stats") {
+    loadStatsAndRender();
   } else if (viewName === "all-jobs") {
     syncToolbarToggleButtons();
     loadAllJobsAndRender();
@@ -389,12 +416,9 @@ function applyScanButtonState(btn, isRunning) {
 function applyScanningLockUI(isRunning) {
   const panel = $("settings-panel");
   if (panel) {
+    const keepEnabled = new Set(["btn-manual-scan", "btn-linkedin-posts", "btn-open-stats"]);
     panel.querySelectorAll("button, input").forEach((el) => {
-      if (el.id === "btn-manual-scan" || el.id === "btn-linkedin-posts") {
-        el.disabled = false;
-      } else {
-        el.disabled = isRunning;
-      }
+      el.disabled = keepEnabled.has(el.id) ? false : isRunning;
     });
   }
 
@@ -671,6 +695,9 @@ async function updateJobStatus(rawId, requestedStatus) {
   if (!$("view-all-jobs").classList.contains("hidden")) {
     applyAllJobsFilters();
   }
+  if (!$("view-stats").classList.contains("hidden")) {
+    renderStatsView();
+  }
 
   const { error } = await sb
     .from("jobs")
@@ -807,6 +834,8 @@ $("btn-linkedin-posts").addEventListener("click", () => {
   }
 });
 
+$("btn-open-stats").addEventListener("click", () => switchView("stats"));
+
 $("slider-panel-score").addEventListener("input", (e) => {
   $("val-panel-score").textContent = `${e.target.value}/10`;
 });
@@ -871,6 +900,205 @@ $("btn-refresh-tokens").addEventListener("click", () => refreshTokensFromWorker(
 
 $("btn-credit-help").addEventListener("click", () => {
   $("modal-credit-help").classList.remove("hidden");
+});
+
+/* ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== */
+function getJobCallbackInfo(job) {
+  const local = state.callbackMetaCache[String(job.id)] || {};
+  const replied =
+    typeof job.callback_received === "boolean"
+      ? job.callback_received
+      : Boolean(local.replied);
+  const mail =
+    typeof job.callback_mail === "string" && job.callback_mail !== ""
+      ? job.callback_mail
+      : local.mail || job.apply_email || "";
+  return { replied, mail };
+}
+
+async function persistJobCallback(jobIdStr, patch) {
+  const job = findKnownJob(jobIdStr);
+  const prev = getJobCallbackInfo(job || { id: jobIdStr });
+  const next = {
+    replied: typeof patch.replied === "boolean" ? patch.replied : prev.replied,
+    mail: typeof patch.mail === "string" ? patch.mail : prev.mail,
+  };
+
+  state.callbackMetaCache[jobIdStr] = next;
+  saveLocalCallbackMeta(state.callbackMetaCache);
+
+  if (job) {
+    job.callback_received = next.replied;
+    job.callback_mail = next.mail;
+  }
+
+  renderStatsView();
+
+  const { error } = await sb
+    .from("jobs")
+    .update({ callback_received: next.replied, callback_mail: next.mail })
+    .eq("id", job ? job.id : jobIdStr);
+
+  if (error) {
+    if (!state.dbCallbackColumnsMissing && /callback_(received|mail)/i.test(error.message || "")) {
+      state.dbCallbackColumnsMissing = true;
+      showToast("Tarayıcıya kaydedildi (PC-Mobil senkronu için Supabase SQL'ini çalıştır).", 4200);
+    }
+  } else {
+    showToast("Dönüş bilgisi kaydedildi.");
+  }
+}
+
+async function loadStatsAndRender() {
+  const { data, error } = await sb
+    .from("jobs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(1000);
+
+  if (!error && Array.isArray(data)) {
+    state.allJobs = data;
+  }
+  renderStatsView();
+}
+
+function renderStatsView() {
+  const totalJobs = state.allJobs.length;
+  const appliedJobs = state.allJobs
+    .filter((j) => j.status === "applied")
+    .sort((a, b) =>
+      String(a.company_name || "").localeCompare(String(b.company_name || ""), "tr", { sensitivity: "base" })
+    );
+
+  const laterCount = state.allJobs.filter((j) => j.status === "later").length;
+  const dismissedCount = state.allJobs.filter((j) => j.status === "dismissed").length;
+
+  const appliedCount = appliedJobs.length;
+  const repliedJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).replied);
+  const repliedCount = repliedJobs.length;
+  const notRepliedCount = Math.max(0, appliedCount - repliedCount);
+
+  const applyRate = totalJobs > 0 ? ((appliedCount / totalJobs) * 100).toFixed(1) : "0.0";
+  const replyRate = appliedCount > 0 ? ((repliedCount / appliedCount) * 100).toFixed(1) : "0.0";
+  const replyWidth = appliedCount > 0 ? Math.round((repliedCount / appliedCount) * 100) : 0;
+  const applyWidth = totalJobs > 0 ? Math.round((appliedCount / totalJobs) * 100) : 0;
+  const oneInEvery = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
+
+  $("stats-header-badge").textContent = `${appliedCount} Başvuru • ${repliedCount} Dönüş`;
+  $("stats-applied-subcount").textContent = `${appliedCount} şirket`;
+
+  const listEl = $("stats-applied-list");
+  if (!appliedJobs.length) {
+    listEl.innerHTML = `<div class="empty-state">Henüz "Başvurdum" olarak işaretlenmiş ilan yok.</div>`;
+  } else {
+    listEl.innerHTML = appliedJobs
+      .map((job) => {
+        const jId = escapeHtml(String(job.id));
+        const info = getJobCallbackInfo(job);
+        const cleanCity = normalizeCityClient(job.location);
+        return `
+          <article class="stats-app-card ${info.replied ? "has-callback" : ""}" data-stats-id="${jId}">
+            <div class="stats-app-header">
+              <div>
+                <div class="stats-company-name">${escapeHtml(job.company_name || "Belirtilmemiş Firma")}</div>
+                <div class="stats-job-sub">${escapeHtml(job.title)} • ${escapeHtml(cleanCity)} • ${escapeHtml(job.ai_score)}/10</div>
+              </div>
+              <a class="btn-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" style="width:auto;padding:0 10px;">İlan</a>
+            </div>
+
+            <div class="stats-mail-block">
+              <label class="stats-mail-label" for="mail-input-${jId}">Mail</label>
+              <input
+                type="text"
+                id="mail-input-${jId}"
+                class="stats-mail-input"
+                data-mail-job-id="${jId}"
+                value="${escapeHtml(info.mail)}"
+                placeholder="Başvurulan mail adresi veya kısa not..."
+              />
+            </div>
+
+            <div class="stats-card-footer">
+              <button
+                type="button"
+                class="btn-callback-toggle ${info.replied ? "is-replied" : ""}"
+                data-toggle-callback-id="${jId}"
+              >
+                ${info.replied ? "✓ Dönüş Oldu" : "Dönüş Oldu"}
+              </button>
+              <span class="job-date">${formatDateTR(job.created_at)}</span>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  const repliedChipsHtml = repliedJobs.length
+    ? `<div class="stat-replied-chips">${repliedJobs
+        .map((j) => `<span class="stat-replied-chip">${escapeHtml(j.company_name)}</span>`)
+        .join("")}</div>`
+    : `<div class="muted-hint">Henüz dönüş işaretlenmedi.</div>`;
+
+  $("stats-summary-box").innerHTML = `
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Dönüş Oranı (Başvuru → Dönüş)</div>
+      <div class="stat-big-percent">%${replyRate}</div>
+      <div class="stat-bar-track">
+        <div class="stat-bar-fill-green" style="width:${replyWidth}%"></div>
+        <div class="stat-bar-fill-red" style="width:${appliedCount > 0 ? 100 - replyWidth : 0}%"></div>
+      </div>
+      <div class="stat-kv-row"><span>Toplam Başvuru:</span><strong>${appliedCount}</strong></div>
+      <div class="stat-kv-row"><span style="color:#2AD95D;">Dönüş Oldu:</span><strong style="color:#2AD95D;">${repliedCount}</strong></div>
+      <div class="stat-kv-row"><span style="color:#EB3324;">Dönüş Olmadı / Bekliyor:</span><strong style="color:#EB3324;">${notRepliedCount}</strong></div>
+      <div class="stat-story-line">${appliedCount} başvurudan <strong>${repliedCount}</strong> tanesine dönüş yapıldı, <strong>${notRepliedCount}</strong> tanesinden dönüş olmadı.</div>
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Başvuru Oranı (Havuz → Başvuru)</div>
+      <div class="stat-big-percent is-blue">%${applyRate}</div>
+      <div class="stat-bar-track">
+        <div class="stat-bar-fill-blue" style="width:${applyWidth}%"></div>
+      </div>
+      <div class="stat-kv-row"><span>Havuzdaki Toplam İlan:</span><strong>${totalJobs}</strong></div>
+      <div class="stat-kv-row"><span>Başvurulan İlan:</span><strong>${appliedCount}</strong></div>
+      <div class="stat-kv-row"><span>Sonraya Ertelenen:</span><strong>${laterCount}</strong></div>
+      <div class="stat-kv-row"><span>Boşverilen:</span><strong>${dismissedCount}</strong></div>
+      <div class="stat-story-line">${totalJobs} ilandan <strong>${appliedCount}</strong> tanesine başvuruldu.</div>
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Dönüş Matematiği</div>
+      <div class="stat-kv-row">
+        <span>Ortalama Dönüş Sıklığı:</span>
+        <strong>${oneInEvery ? `${oneInEvery} başvuruda 1 dönüş` : "Henüz veri yok"}</strong>
+      </div>
+      <div class="stat-metric-title" style="margin-top:4px;">Dönüş Yapan Firmalar</div>
+      ${repliedChipsHtml}
+    </div>
+  `;
+}
+
+$("stats-applied-list").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-toggle-callback-id]");
+  if (!btn) return;
+  const jobIdStr = btn.dataset.toggleCallbackId;
+  const job = findKnownJob(jobIdStr);
+  const cur = getJobCallbackInfo(job || { id: jobIdStr });
+  persistJobCallback(jobIdStr, { replied: !cur.replied });
+});
+
+$("stats-applied-list").addEventListener("change", (e) => {
+  const inp = e.target.closest("input[data-mail-job-id]");
+  if (!inp) return;
+  persistJobCallback(inp.dataset.mailJobId, { mail: inp.value.trim() });
+});
+
+$("stats-applied-list").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches("input[data-mail-job-id]")) {
+    e.preventDefault();
+    e.target.blur();
+  }
 });
 
 /* ==================== ANAHTAR KELİMELER POP-UP ==================== */
@@ -1052,12 +1280,91 @@ $("btn-mobile-manual-scan").addEventListener("click", handleManualScanClick);
 
 $("btn-run-test").addEventListener("click", () => triggerWorkflow("test"));
 
-/* ==================== TÜM İLANLAR & TÜM LOGLAR ==================== */
+/* ==================== TÜM İLANLAR & SAHİBİNDEN TARZI PUAN FİLTRESİ ==================== */
 $("btn-go-all-jobs").addEventListener("click", () => switchView("all-jobs"));
 $("btn-mobile-all-jobs").addEventListener("click", () => switchView("all-jobs"));
 $("btn-go-all-logs").addEventListener("click", () => switchView("all-logs"));
 document.querySelectorAll(".back-home-btn").forEach((b) => {
   b.addEventListener("click", () => switchView("dashboard"));
+});
+
+function renderScoreFilterDrawer() {
+  const counts = {};
+  for (let s = 1; s <= 10; s++) counts[s] = 0;
+  state.allJobs.forEach((j) => {
+    const sc = Math.max(1, Math.min(10, Math.round(Number(j.ai_score || 0))));
+    counts[sc] = (counts[sc] || 0) + 1;
+  });
+
+  const optsEl = $("score-filter-options");
+  if (optsEl) {
+    const rows = [];
+    for (let s = 1; s <= 10; s++) {
+      const checked = state.selectedScores.has(s) ? "checked" : "";
+      rows.push(`
+        <label class="score-drawer-item">
+          <span class="score-drawer-item-left">
+            <input type="checkbox" data-score-val="${s}" ${checked} />
+            <span>${s} Puan</span>
+          </span>
+          <span class="score-drawer-count">(${counts[s]})</span>
+        </label>
+      `);
+    }
+    optsEl.innerHTML = rows.join("");
+  }
+
+  const badge = $("score-filter-badge");
+  if (badge) {
+    const sz = state.selectedScores.size;
+    if (sz === 10) {
+      badge.textContent = "Tümü";
+    } else if (sz === 0) {
+      badge.textContent = "Seçilmedi";
+    } else {
+      const sorted = Array.from(state.selectedScores).sort((a, b) => a - b);
+      badge.textContent = sorted.length <= 4 ? sorted.join(", ") : `${sorted.length} seçili`;
+    }
+  }
+}
+
+$("btn-score-filter").addEventListener("click", (e) => {
+  e.stopPropagation();
+  renderScoreFilterDrawer();
+  $("score-filter-drawer").classList.toggle("hidden");
+});
+
+$("score-filter-drawer").addEventListener("click", (e) => {
+  e.stopPropagation();
+});
+
+$("score-filter-options").addEventListener("change", (e) => {
+  const cb = e.target.closest("input[data-score-val]");
+  if (!cb) return;
+  const val = Number(cb.dataset.scoreVal);
+  if (cb.checked) state.selectedScores.add(val);
+  else state.selectedScores.delete(val);
+  renderScoreFilterDrawer();
+  applyAllJobsFilters();
+});
+
+$("btn-scores-select-all").addEventListener("click", () => {
+  state.selectedScores = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  renderScoreFilterDrawer();
+  applyAllJobsFilters();
+});
+
+$("btn-scores-clear-all").addEventListener("click", () => {
+  state.selectedScores.clear();
+  renderScoreFilterDrawer();
+  applyAllJobsFilters();
+});
+
+document.addEventListener("click", (e) => {
+  const wrap = $("score-filter-wrap");
+  if (wrap && !wrap.contains(e.target)) {
+    closeScoreDrawer();
+  }
 });
 
 document.querySelectorAll(".status-tab-btn").forEach((tabBtn) => {
@@ -1075,7 +1382,7 @@ async function loadAllJobsAndRender() {
     .select("*")
     .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(300);
+    .limit(500);
 
   if (error) return;
   state.allJobs = data || [];
@@ -1090,6 +1397,7 @@ async function loadAllJobsAndRender() {
     cities.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
   if (cities.includes(prevCity)) citySelect.value = prevCity;
 
+  renderScoreFilterDrawer();
   applyAllJobsFilters();
 }
 
@@ -1100,6 +1408,9 @@ function applyAllJobsFilters() {
   const statusFilter = state.allJobsStatusFilter || "all";
 
   let list = state.allJobs.filter((j) => {
+    const sc = Math.max(1, Math.min(10, Math.round(Number(j.ai_score || 0))));
+    if (!state.selectedScores.has(sc)) return false;
+
     if (statusFilter === "applied" && j.status !== "applied") return false;
     if (statusFilter === "later" && j.status !== "later") return false;
     if (statusFilter === "dismissed" && j.status !== "dismissed") return false;
