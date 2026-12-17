@@ -101,6 +101,7 @@ const state = {
   blockedKeywords: [],
   userScrolledLogsUp: false,
   liveSerperBalance: null,
+  liveGroq: null,
   confirmCallback: null,
   pollTimer: null,
 };
@@ -409,7 +410,6 @@ async function refreshTokensFromWorker(silent = false) {
   }
 }
 
-
 function applyScanButtonState(btn, isRunning) {
   if (!btn) return;
   btn.disabled = false;
@@ -504,9 +504,27 @@ async function loadSettings() {
   tgBtn.classList.toggle("tg-off", !tgOn);
   tgBtn.textContent = tgOn ? "Telegram Bağlantısı: AKTİF" : "Telegram Bağlantısı: PASİF";
 
-  const groqRem = data.groq_remaining_requests ?? "?";
-  const groqLim = data.groq_limit_requests ?? "?";
-  $("credit-groq").textContent = `${groqRem}/${groqLim}`;
+  const groqRem =
+    data.groq_remaining_requests ??
+    (state.liveGroq && typeof state.liveGroq.remaining === "number" ? state.liveGroq.remaining : "?");
+  const groqLim =
+    data.groq_limit_requests ??
+    (state.liveGroq && typeof state.liveGroq.limit === "number" ? state.liveGroq.limit : "?");
+  const groqTier =
+    typeof data.groq_model_tier === "number"
+      ? data.groq_model_tier
+      : (state.liveGroq && typeof state.liveGroq.tier === "number" ? state.liveGroq.tier : null);
+  const groqModelName = data.groq_active_model || (state.liveGroq && state.liveGroq.model) || "";
+
+  const groqEl = $("credit-groq");
+  let tierHtml = "";
+  if (groqTier === 0) {
+    tierHtml = ` <span class="groq-tier tier-0">(Dolu)</span>`;
+  } else if (groqTier >= 1 && groqTier <= 3) {
+    tierHtml = ` <span class="groq-tier tier-${groqTier}">(${groqTier}. model)</span>`;
+  }
+  groqEl.innerHTML = `${escapeHtml(String(groqRem))}/${escapeHtml(String(groqLim))}${tierHtml}`;
+  groqEl.title = groqModelName ? `Aktif Groq modeli: ${groqModelName}` : "Groq günlük istek kotası";
 
   const usedTotal = Number(data.serper_credits_used_total ?? 0);
   const serperLeft =
@@ -1100,13 +1118,11 @@ function renderStatsView() {
   const oneInReply = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
   const oneInInterview = interviewCount > 0 ? Math.round(appliedCount / interviewCount) : null;
 
-  // Ortalama puan kıyaslaması
   const avgAll = avgScore(state.allJobs);
   const avgApplied = avgScore(appliedJobs);
   const avgReplied = avgScore(repliedJobs);
   const avgInterview = avgScore(interviewJobs);
 
-  // Puan bandı performansı
   const scoreBands = [
     { label: "9–10 Puan (Süper Uyum)", min: 9, max: 10 },
     { label: "7–8 Puan (Güçlü Uyum)", min: 7, max: 8 },
@@ -1135,7 +1151,6 @@ function renderStatsView() {
     })
     .join("");
 
-  // Tempo & bekleme istatistikleri
   const nowMs = Date.now();
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
   let last7Count = 0;
@@ -1167,7 +1182,6 @@ function renderStatsView() {
     ? `${oldestWaitingJob.company_name} (${oldestWaitingDays === 0 ? "bugün" : `${oldestWaitingDays} gün`})`
     : "Bekleyen yok";
 
-  // Dağılımlar
   const cityBreakdownHtml = buildBreakdownHtml(
     appliedJobs,
     (j) => normalizeCityClient(j.location),
