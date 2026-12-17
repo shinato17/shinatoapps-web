@@ -8,6 +8,7 @@
   --green: #2AD95D;
   --red: #EB3324;
   --yellow: #FFC90E;
+  --purple: #B06CFF;
   --text: #F2F4F8;
   --muted: #9AA3AD;
 }
@@ -757,7 +758,7 @@ input[type="range"] {
 /* ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== */
 .stats-grid {
   display: grid;
-  grid-template-columns: 1fr 350px;
+  grid-template-columns: 1fr 430px;
   gap: 10px;
   min-height: 0;
 }
@@ -782,25 +783,38 @@ input[type="range"] {
 .stats-app-card {
   border: 2px solid var(--card-border);
   background: var(--card-bg);
-  padding: 11px 14px;
+  padding: 12px 14px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 16px;
 }
 
 .stats-app-card.has-callback {
   border-color: var(--green);
 }
 
-.stats-app-header {
+.stats-app-card.has-interview {
+  border-color: var(--yellow);
+}
+
+.stats-app-left {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stats-company-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .stats-company-name {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
   color: #FFFFFF;
   line-height: 1.25;
@@ -810,22 +824,32 @@ input[type="range"] {
   color: var(--green);
 }
 
+.stats-app-card.has-interview .stats-company-name {
+  color: var(--yellow);
+}
+
 .stats-job-sub {
+  font-size: 12.5px;
+  color: #AAB8C2;
+}
+
+.stats-applied-date {
   font-size: 13px;
-  color: #CBD3DA;
-  margin-top: 2px;
+  color: #DCE2E8;
+  font-weight: 600;
 }
 
 .stats-mail-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin-top: 2px;
 }
 
 .stats-mail-label {
   font-size: 12px;
   font-weight: 700;
-  color: var(--yellow);
+  color: #9CC5FF;
 }
 
 .stats-mail-input {
@@ -842,21 +866,32 @@ input[type="range"] {
   border-color: var(--blue);
 }
 
-.stats-card-footer {
+.stats-app-right {
+  width: 178px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-callback-toggle,
+.btn-interview-toggle {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  background: transparent;
+  cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: center;
 }
 
 .btn-callback-toggle {
   border: 2px solid var(--card-border);
-  background: transparent;
   color: #E2E7EC;
-  padding: 6px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 .btn-callback-toggle:hover {
@@ -870,40 +905,90 @@ input[type="range"] {
   color: #111111;
 }
 
+.btn-interview-toggle {
+  border: 2px solid var(--card-border);
+  color: #E2E7EC;
+}
+
+.btn-interview-toggle:hover {
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+
+.btn-interview-toggle.is-interview {
+  border-color: var(--yellow);
+  background: var(--yellow);
+  color: #111111;
+}
+
 .stats-summary-panel {
-  padding: 14px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow-y: auto;
 }
 
 .stat-metric-box {
   border: 1.5px solid var(--blue);
   background: #1F2224;
-  padding: 12px;
+  padding: 11px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .stat-metric-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--yellow);
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.45px;
+}
+
+.stat-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.stat-kpi-card {
+  background: #272B2E;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stat-kpi-label {
+  font-size: 11.5px;
+  color: #B4BEC8;
+  font-weight: 600;
 }
 
 .stat-big-percent {
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 800;
   color: var(--green);
   line-height: 1.1;
 }
 
+.stat-big-percent.is-yellow {
+  color: var(--yellow);
+}
+
 .stat-big-percent.is-blue {
   color: #7FB3FF;
+}
+
+.stat-big-percent.is-purple {
+  color: var(--purple);
+}
+
+.stat-kpi-sub {
+  font-size: 11.5px;
+  color: #9AA3AD;
 }
 
 .stat-bar-track {
@@ -912,6 +997,10 @@ input[type="range"] {
   background: #35393D;
   overflow: hidden;
   display: flex;
+}
+
+.stat-bar-track.is-thin {
+  height: 7px;
 }
 
 .stat-bar-fill-green {
@@ -926,21 +1015,67 @@ input[type="range"] {
   transition: width 0.3s ease;
 }
 
+.stat-bar-fill-yellow {
+  height: 100%;
+  background: var(--yellow);
+  transition: width 0.3s ease;
+}
+
 .stat-bar-fill-blue {
   height: 100%;
   background: #4A8FE7;
   transition: width 0.3s ease;
 }
 
+.stat-bar-fill-purple {
+  height: 100%;
+  background: var(--purple);
+  transition: width 0.3s ease;
+}
+
+.stat-bar-fill-gray {
+  height: 100%;
+  background: #89949C;
+  transition: width 0.3s ease;
+}
+
+.funnel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.funnel-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #E2E7EC;
+}
+
+.funnel-label-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.funnel-label-row strong {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
 .stat-kv-row {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
   color: #DCE2E8;
 }
 
 .stat-story-line {
-  font-size: 12.5px;
+  font-size: 12px;
   color: #AAB8C2;
   line-height: 1.45;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -954,10 +1089,18 @@ input[type="range"] {
 }
 
 .stat-replied-chip {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--green);
   border: 1px solid var(--green);
+  padding: 2px 8px;
+}
+
+.stat-interview-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--yellow);
+  border: 1px solid var(--yellow);
   padding: 2px 8px;
 }
 
@@ -1596,11 +1739,20 @@ input[type="range"] {
 
   .stats-summary-panel {
     grid-row: 1 / 2;
-    max-height: 36dvh;
+    max-height: 44dvh;
   }
 
   .stats-list-panel {
     grid-row: 2 / 3;
+  }
+
+  .stats-app-card {
+    flex-direction: column;
+  }
+
+  .stats-app-right {
+    width: 100%;
+    flex-direction: row;
   }
 
   .subpage-header h2 {

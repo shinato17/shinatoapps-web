@@ -3,7 +3,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tIxGTY9z_odsz9Mx7godZw_w-a1aDVT
 const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.dev";
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
-const CALLBACK_META_STORAGE_KEY = "radar_callback_meta_v1";
+const CALLBACK_META_STORAGE_KEY = "radar_callback_meta_v2";
 
 const LINKEDIN_WEEKLY_POST_URLS = [
   "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22ekip%20arkada%C5%9F%C4%B1%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22ar%C4%B1yoruz%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
@@ -671,6 +671,7 @@ function findKnownJob(rawId) {
 async function updateJobStatus(rawId, requestedStatus) {
   const job = findKnownJob(rawId);
   const newStatus = job && job.status === requestedStatus ? "new" : requestedStatus;
+  const nowIso = newStatus === "applied" ? new Date().toISOString() : null;
 
   const labelMap = {
     new: "Normal (Sıfırlandı)",
@@ -680,15 +681,27 @@ async function updateJobStatus(rawId, requestedStatus) {
   };
   const label = labelMap[newStatus] || newStatus;
 
+  if (newStatus === "applied") {
+    const sId = String(rawId);
+    const prev = state.callbackMetaCache[sId] || {};
+    state.callbackMetaCache[sId] = { ...prev, appliedAt: nowIso };
+    saveLocalCallbackMeta(state.callbackMetaCache);
+  }
+
   if (newStatus === "applied" || newStatus === "dismissed") {
     state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== String(rawId));
   } else {
     state.dashboardJobs.forEach((j) => {
-      if (String(j.id) === String(rawId)) j.status = newStatus;
+      if (String(j.id) === String(rawId)) {
+        j.status = newStatus;
+      }
     });
   }
   state.allJobs.forEach((j) => {
-    if (String(j.id) === String(rawId)) j.status = newStatus;
+    if (String(j.id) === String(rawId)) {
+      j.status = newStatus;
+      if (nowIso) j.applied_at = nowIso;
+    }
   });
 
   renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
@@ -699,10 +712,19 @@ async function updateJobStatus(rawId, requestedStatus) {
     renderStatsView();
   }
 
-  const { error } = await sb
+  const updatePayload = nowIso ? { status: newStatus, applied_at: nowIso } : { status: newStatus };
+  let { error } = await sb
     .from("jobs")
-    .update({ status: newStatus })
+    .update(updatePayload)
     .eq("id", job ? job.id : rawId);
+
+  if (error && nowIso && /applied_at/i.test(error.message || "")) {
+    const retry = await sb
+      .from("jobs")
+      .update({ status: newStatus })
+      .eq("id", job ? job.id : rawId);
+    error = retry.error;
+  }
 
   if (!error) {
     showToast(newStatus === "new" ? "İlan durumu sıfırlandı." : `${label} olarak işaretlendi.`);
@@ -905,42 +927,66 @@ $("btn-credit-help").addEventListener("click", () => {
 /* ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== */
 function getJobCallbackInfo(job) {
   const local = state.callbackMetaCache[String(job.id)] || {};
+  const interview =
+    typeof job.interview_invited === "boolean"
+      ? job.interview_invited
+      : Boolean(local.interview);
   const replied =
     typeof job.callback_received === "boolean"
-      ? job.callback_received
-      : Boolean(local.replied);
+      ? (job.callback_received || interview)
+      : Boolean(local.replied || interview);
   const mail =
-    typeof job.callback_mail === "string" && job.callback_mail !== ""
+    typeof job.callback_mail === "string"
       ? job.callback_mail
-      : local.mail || job.apply_email || "";
-  return { replied, mail };
+      : (local.mail || "");
+  const appliedAt = job.applied_at || local.appliedAt || job.created_at;
+  return { replied, interview, mail, appliedAt };
 }
 
 async function persistJobCallback(jobIdStr, patch) {
   const job = findKnownJob(jobIdStr);
   const prev = getJobCallbackInfo(job || { id: jobIdStr });
-  const next = {
-    replied: typeof patch.replied === "boolean" ? patch.replied : prev.replied,
-    mail: typeof patch.mail === "string" ? patch.mail : prev.mail,
-  };
 
-  state.callbackMetaCache[jobIdStr] = next;
+  let nextReplied = typeof patch.replied === "boolean" ? patch.replied : prev.replied;
+  let nextInterview = typeof patch.interview === "boolean" ? patch.interview : prev.interview;
+
+  if (patch.interview === true) {
+    nextReplied = true;
+  }
+  if (patch.replied === false) {
+    nextInterview = false;
+  }
+
+  const nextMail = typeof patch.mail === "string" ? patch.mail : prev.mail;
+
+  state.callbackMetaCache[jobIdStr] = {
+    ...(state.callbackMetaCache[jobIdStr] || {}),
+    replied: nextReplied,
+    interview: nextInterview,
+    mail: nextMail,
+    appliedAt: prev.appliedAt,
+  };
   saveLocalCallbackMeta(state.callbackMetaCache);
 
   if (job) {
-    job.callback_received = next.replied;
-    job.callback_mail = next.mail;
+    job.callback_received = nextReplied;
+    job.interview_invited = nextInterview;
+    job.callback_mail = nextMail;
   }
 
   renderStatsView();
 
   const { error } = await sb
     .from("jobs")
-    .update({ callback_received: next.replied, callback_mail: next.mail })
+    .update({
+      callback_received: nextReplied,
+      interview_invited: nextInterview,
+      callback_mail: nextMail,
+    })
     .eq("id", job ? job.id : jobIdStr);
 
   if (error) {
-    if (!state.dbCallbackColumnsMissing && /callback_(received|mail)/i.test(error.message || "")) {
+    if (!state.dbCallbackColumnsMissing && /callback_|interview_invited/i.test(error.message || "")) {
       state.dbCallbackColumnsMissing = true;
       showToast("Tarayıcıya kaydedildi (PC-Mobil senkronu için Supabase SQL'ini çalıştır).", 4200);
     }
@@ -962,6 +1008,53 @@ async function loadStatsAndRender() {
   renderStatsView();
 }
 
+function avgScore(list) {
+  if (!list.length) return 0;
+  const total = list.reduce((acc, j) => acc + Number(j.ai_score || 0), 0);
+  return total / list.length;
+}
+
+function buildBreakdownHtml(items, keyFn, barClass, maxRows = 5) {
+  if (!items.length) {
+    return `<div class="muted-hint">Henüz başvuru verisi yok.</div>`;
+  }
+  const map = new Map();
+  items.forEach((j) => {
+    const k = keyFn(j) || "Diğer";
+    const info = getJobCallbackInfo(j);
+    const cur = map.get(k) || { label: k, applied: 0, replied: 0, interview: 0 };
+    cur.applied += 1;
+    if (info.replied) cur.replied += 1;
+    if (info.interview) cur.interview += 1;
+    map.set(k, cur);
+  });
+
+  const sorted = Array.from(map.values())
+    .sort((a, b) => b.applied - a.applied || b.replied - a.replied)
+    .slice(0, maxRows);
+  const maxVal = Math.max(1, sorted[0].applied);
+
+  return sorted
+    .map((row) => {
+      const pct = Math.round((row.applied / maxVal) * 100);
+      const subParts = [`${row.applied} başv.`];
+      if (row.replied > 0) subParts.push(`${row.replied} dönüş`);
+      if (row.interview > 0) subParts.push(`${row.interview} mülakat`);
+      return `
+        <div class="funnel-row">
+          <div class="funnel-label-row">
+            <span>${escapeHtml(row.label)}</span>
+            <strong>${subParts.join(" • ")}</strong>
+          </div>
+          <div class="stat-bar-track is-thin">
+            <div class="${barClass}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderStatsView() {
   const totalJobs = state.allJobs.length;
   const appliedJobs = state.allJobs
@@ -972,19 +1065,118 @@ function renderStatsView() {
 
   const laterCount = state.allJobs.filter((j) => j.status === "later").length;
   const dismissedCount = state.allJobs.filter((j) => j.status === "dismissed").length;
+  const newCount = state.allJobs.filter((j) => j.status === "new").length;
 
   const appliedCount = appliedJobs.length;
   const repliedJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).replied);
+  const interviewJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).interview);
+
   const repliedCount = repliedJobs.length;
+  const interviewCount = interviewJobs.length;
   const notRepliedCount = Math.max(0, appliedCount - repliedCount);
+  const mailFilledCount = appliedJobs.filter((j) => getJobCallbackInfo(j).mail.trim() !== "").length;
 
-  const applyRate = totalJobs > 0 ? ((appliedCount / totalJobs) * 100).toFixed(1) : "0.0";
-  const replyRate = appliedCount > 0 ? ((repliedCount / appliedCount) * 100).toFixed(1) : "0.0";
-  const replyWidth = appliedCount > 0 ? Math.round((repliedCount / appliedCount) * 100) : 0;
-  const applyWidth = totalJobs > 0 ? Math.round((appliedCount / totalJobs) * 100) : 0;
-  const oneInEvery = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
+  const applyPctNum = totalJobs > 0 ? (appliedCount / totalJobs) * 100 : 0;
+  const replyPctNum = appliedCount > 0 ? (repliedCount / appliedCount) * 100 : 0;
+  const interviewPctNum = appliedCount > 0 ? (interviewCount / appliedCount) * 100 : 0;
+  const replyToInterviewPctNum = repliedCount > 0 ? (interviewCount / repliedCount) * 100 : 0;
 
-  $("stats-header-badge").textContent = `${appliedCount} Başvuru • ${repliedCount} Dönüş`;
+  const applyPctStr = applyPctNum.toFixed(1);
+  const replyPctStr = replyPctNum.toFixed(1);
+  const interviewPctStr = interviewPctNum.toFixed(1);
+  const replyToInterviewPctStr = replyToInterviewPctNum.toFixed(1);
+
+  const oneInReply = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
+  const oneInInterview = interviewCount > 0 ? Math.round(appliedCount / interviewCount) : null;
+
+  // Ortalama puan kıyaslaması
+  const avgAll = avgScore(state.allJobs);
+  const avgApplied = avgScore(appliedJobs);
+  const avgReplied = avgScore(repliedJobs);
+  const avgInterview = avgScore(interviewJobs);
+
+  // Puan bandı performansı
+  const scoreBands = [
+    { label: "9–10 Puan (Süper Uyum)", min: 9, max: 10 },
+    { label: "7–8 Puan (Güçlü Uyum)", min: 7, max: 8 },
+    { label: "5–6 Puan (Orta Uyum)", min: 5, max: 6 },
+    { label: "1–4 Puan (Düşük Uyum)", min: 1, max: 4 },
+  ];
+  const scoreBandHtml = scoreBands
+    .map((b) => {
+      const bandApplied = appliedJobs.filter((j) => {
+        const s = Math.round(Number(j.ai_score || 0));
+        return s >= b.min && s <= b.max;
+      });
+      const bandReplied = bandApplied.filter((j) => getJobCallbackInfo(j).replied).length;
+      const pct = bandApplied.length > 0 ? Math.round((bandReplied / bandApplied.length) * 100) : 0;
+      return `
+        <div class="funnel-row">
+          <div class="funnel-label-row">
+            <span>${b.label}</span>
+            <strong>${bandApplied.length} başv. / ${bandReplied} dönüş (%${pct})</strong>
+          </div>
+          <div class="stat-bar-track is-thin">
+            <div class="stat-bar-fill-green" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  // Tempo & bekleme istatistikleri
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  let last7Count = 0;
+  let earliestAppliedMs = null;
+  let oldestWaitingJob = null;
+  let oldestWaitingMs = null;
+
+  appliedJobs.forEach((j) => {
+    const info = getJobCallbackInfo(j);
+    const ms = new Date(info.appliedAt).getTime();
+    if (!Number.isNaN(ms)) {
+      if (nowMs - ms <= sevenDaysMs) last7Count += 1;
+      if (earliestAppliedMs === null || ms < earliestAppliedMs) earliestAppliedMs = ms;
+      if (!info.replied && (oldestWaitingMs === null || ms < oldestWaitingMs)) {
+        oldestWaitingMs = ms;
+        oldestWaitingJob = j;
+      }
+    }
+  });
+
+  const activeDays = earliestAppliedMs !== null
+    ? Math.max(1, Math.ceil((nowMs - earliestAppliedMs) / (24 * 60 * 60 * 1000)))
+    : 1;
+  const dailyTempo = appliedCount > 0 ? (appliedCount / activeDays).toFixed(1) : "0.0";
+  const oldestWaitingDays = oldestWaitingMs !== null
+    ? Math.max(0, Math.floor((nowMs - oldestWaitingMs) / (24 * 60 * 60 * 1000)))
+    : null;
+  const oldestWaitingLabel = oldestWaitingJob
+    ? `${oldestWaitingJob.company_name} (${oldestWaitingDays === 0 ? "bugün" : `${oldestWaitingDays} gün`})`
+    : "Bekleyen yok";
+
+  // Dağılımlar
+  const cityBreakdownHtml = buildBreakdownHtml(
+    appliedJobs,
+    (j) => normalizeCityClient(j.location),
+    "stat-bar-fill-blue",
+    5
+  );
+  const erpBreakdownHtml = buildBreakdownHtml(
+    appliedJobs,
+    (j) => j.erp_type || "ERP",
+    "stat-bar-fill-purple",
+    5
+  );
+  const sourceBreakdownHtml = buildBreakdownHtml(
+    appliedJobs,
+    (j) => j.source || "Diğer",
+    "stat-bar-fill-yellow",
+    4
+  );
+
+  $("stats-header-badge").textContent = `${appliedCount} Başvuru • ${repliedCount} Dönüş • ${interviewCount} Mülakat`;
   $("stats-applied-subcount").textContent = `${appliedCount} şirket`;
 
   const listEl = $("stats-applied-list");
@@ -996,43 +1188,63 @@ function renderStatsView() {
         const jId = escapeHtml(String(job.id));
         const info = getJobCallbackInfo(job);
         const cleanCity = normalizeCityClient(job.location);
+        const cardCls = info.interview
+          ? "has-interview"
+          : info.replied
+          ? "has-callback"
+          : "";
+
         return `
-          <article class="stats-app-card ${info.replied ? "has-callback" : ""}" data-stats-id="${jId}">
-            <div class="stats-app-header">
-              <div>
+          <article class="stats-app-card ${cardCls}" data-stats-id="${jId}">
+            <div class="stats-app-left">
+              <div class="stats-company-row">
                 <div class="stats-company-name">${escapeHtml(job.company_name || "Belirtilmemiş Firma")}</div>
-                <div class="stats-job-sub">${escapeHtml(job.title)} • ${escapeHtml(cleanCity)} • ${escapeHtml(job.ai_score)}/10</div>
+                <span class="stats-job-sub">(${escapeHtml(job.title)} • ${escapeHtml(cleanCity)} • ${escapeHtml(job.ai_score)}/10)</span>
               </div>
-              <a class="btn-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer" style="width:auto;padding:0 10px;">İlan</a>
+
+              <div class="stats-applied-date">Başvuru Tarihi: ${formatDateTR(info.appliedAt)}</div>
+
+              <div class="stats-mail-block">
+                <label class="stats-mail-label" for="mail-input-${jId}">Hangi mail adresiyle şirket bana ulaştı?</label>
+                <input
+                  type="text"
+                  id="mail-input-${jId}"
+                  class="stats-mail-input"
+                  data-mail-job-id="${jId}"
+                  value="${escapeHtml(info.mail)}"
+                  placeholder="Boş bırakılabilir — ulaşılan mail adresini buraya yaz..."
+                />
+              </div>
             </div>
 
-            <div class="stats-mail-block">
-              <label class="stats-mail-label" for="mail-input-${jId}">Mail</label>
-              <input
-                type="text"
-                id="mail-input-${jId}"
-                class="stats-mail-input"
-                data-mail-job-id="${jId}"
-                value="${escapeHtml(info.mail)}"
-                placeholder="Başvurulan mail adresi veya kısa not..."
-              />
-            </div>
-
-            <div class="stats-card-footer">
+            <div class="stats-app-right">
               <button
                 type="button"
                 class="btn-callback-toggle ${info.replied ? "is-replied" : ""}"
                 data-toggle-callback-id="${jId}"
               >
-                ${info.replied ? "✓ Dönüş Oldu" : "Dönüş Oldu"}
+                ${info.replied ? "✓ Dönüş Yapıldı" : "Dönüş Yapıldı"}
               </button>
-              <span class="job-date">${formatDateTR(job.created_at)}</span>
+
+              <button
+                type="button"
+                class="btn-interview-toggle ${info.interview ? "is-interview" : ""}"
+                data-toggle-interview-id="${jId}"
+              >
+                ${info.interview ? "★ Mülakata Çağrıldım" : "Mülakata Çağrıldım"}
+              </button>
             </div>
           </article>
         `;
       })
       .join("");
   }
+
+  const interviewChipsHtml = interviewJobs.length
+    ? `<div class="stat-replied-chips">${interviewJobs
+        .map((j) => `<span class="stat-interview-chip">${escapeHtml(j.company_name)}</span>`)
+        .join("")}</div>`
+    : `<div class="muted-hint">Henüz mülakat işaretlenmedi.</div>`;
 
   const repliedChipsHtml = repliedJobs.length
     ? `<div class="stat-replied-chips">${repliedJobs
@@ -1042,50 +1254,137 @@ function renderStatsView() {
 
   $("stats-summary-box").innerHTML = `
     <div class="stat-metric-box">
-      <div class="stat-metric-title">Dönüş Oranı (Başvuru → Dönüş)</div>
-      <div class="stat-big-percent">%${replyRate}</div>
-      <div class="stat-bar-track">
-        <div class="stat-bar-fill-green" style="width:${replyWidth}%"></div>
-        <div class="stat-bar-fill-red" style="width:${appliedCount > 0 ? 100 - replyWidth : 0}%"></div>
+      <div class="stat-metric-title">Özet Dönüş &amp; Mülakat Oranları</div>
+      <div class="stat-kpi-grid">
+        <div class="stat-kpi-card">
+          <span class="stat-kpi-label">Dönüş Oranı</span>
+          <span class="stat-big-percent">%${replyPctStr}</span>
+          <span class="stat-kpi-sub">${repliedCount} / ${appliedCount} başvuru</span>
+        </div>
+        <div class="stat-kpi-card">
+          <span class="stat-kpi-label">Mülakat Oranı</span>
+          <span class="stat-big-percent is-yellow">%${interviewPctStr}</span>
+          <span class="stat-kpi-sub">${interviewCount} / ${appliedCount} başvuru</span>
+        </div>
+        <div class="stat-kpi-card">
+          <span class="stat-kpi-label">Dönüş → Mülakat</span>
+          <span class="stat-big-percent is-purple">%${replyToInterviewPctStr}</span>
+          <span class="stat-kpi-sub">${interviewCount} / ${repliedCount} dönüş</span>
+        </div>
+        <div class="stat-kpi-card">
+          <span class="stat-kpi-label">Havuz → Başvuru</span>
+          <span class="stat-big-percent is-blue">%${applyPctStr}</span>
+          <span class="stat-kpi-sub">${appliedCount} / ${totalJobs} ilan</span>
+        </div>
       </div>
-      <div class="stat-kv-row"><span>Toplam Başvuru:</span><strong>${appliedCount}</strong></div>
-      <div class="stat-kv-row"><span style="color:#2AD95D;">Dönüş Oldu:</span><strong style="color:#2AD95D;">${repliedCount}</strong></div>
-      <div class="stat-kv-row"><span style="color:#EB3324;">Dönüş Olmadı / Bekliyor:</span><strong style="color:#EB3324;">${notRepliedCount}</strong></div>
-      <div class="stat-story-line">${appliedCount} başvurudan <strong>${repliedCount}</strong> tanesine dönüş yapıldı, <strong>${notRepliedCount}</strong> tanesinden dönüş olmadı.</div>
+
+      <div class="stat-bar-track">
+        <div class="stat-bar-fill-yellow" style="width:${Math.round(interviewPctNum)}%" title="Mülakat"></div>
+        <div class="stat-bar-fill-green" style="width:${Math.max(0, Math.round(replyPctNum - interviewPctNum))}%" title="Sadece Dönüş"></div>
+        <div class="stat-bar-fill-red" style="width:${appliedCount > 0 ? Math.max(0, 100 - Math.round(replyPctNum)) : 0}%" title="Dönüş Yok"></div>
+      </div>
+
+      <div class="stat-kv-row"><span>Dönüş Sıklığı:</span><strong>${oneInReply ? `${oneInReply} başvuruda 1 dönüş` : "Henüz veri yok"}</strong></div>
+      <div class="stat-kv-row"><span>Mülakat Sıklığı:</span><strong>${oneInInterview ? `${oneInInterview} başvuruda 1 mülakat` : "Henüz veri yok"}</strong></div>
+      <div class="stat-story-line">${totalJobs} ilandan <strong>${appliedCount}</strong>'ine başvuruldu; <strong>${repliedCount}</strong> dönüş, <strong>${interviewCount}</strong> mülakat, <strong>${notRepliedCount}</strong> bekleyen.</div>
     </div>
 
     <div class="stat-metric-box">
-      <div class="stat-metric-title">Başvuru Oranı (Havuz → Başvuru)</div>
-      <div class="stat-big-percent is-blue">%${applyRate}</div>
-      <div class="stat-bar-track">
-        <div class="stat-bar-fill-blue" style="width:${applyWidth}%"></div>
+      <div class="stat-metric-title">Yatay Başvuru Hunisi</div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Havuzdaki Toplam İlan</span><strong>${totalJobs} (%100)</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill-gray" style="width:${totalJobs > 0 ? 100 : 0}%"></div></div>
       </div>
-      <div class="stat-kv-row"><span>Havuzdaki Toplam İlan:</span><strong>${totalJobs}</strong></div>
-      <div class="stat-kv-row"><span>Başvurulan İlan:</span><strong>${appliedCount}</strong></div>
-      <div class="stat-kv-row"><span>Sonraya Ertelenen:</span><strong>${laterCount}</strong></div>
-      <div class="stat-kv-row"><span>Boşverilen:</span><strong>${dismissedCount}</strong></div>
-      <div class="stat-story-line">${totalJobs} ilandan <strong>${appliedCount}</strong> tanesine başvuruldu.</div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Başvurulan</span><strong>${appliedCount} (%${applyPctStr})</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill-blue" style="width:${Math.round(applyPctNum)}%"></div></div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Dönüş Yapıldı</span><strong>${repliedCount} (%${replyPctStr})</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill-green" style="width:${Math.round(replyPctNum)}%"></div></div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Mülakata Çağrıldım</span><strong>${interviewCount} (%${interviewPctStr})</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill-yellow" style="width:${Math.round(interviewPctNum)}%"></div></div>
+      </div>
+      <div class="stat-kv-row" style="margin-top:2px;">
+        <span>Yeni: <strong>${newCount}</strong></span>
+        <span>Sonra: <strong style="color:#FFC90E;">${laterCount}</strong></span>
+        <span>Boşver: <strong style="color:#EB3324;">${dismissedCount}</strong></span>
+      </div>
     </div>
 
     <div class="stat-metric-box">
-      <div class="stat-metric-title">Dönüş Matematiği</div>
-      <div class="stat-kv-row">
-        <span>Ortalama Dönüş Sıklığı:</span>
-        <strong>${oneInEvery ? `${oneInEvery} başvuruda 1 dönüş` : "Henüz veri yok"}</strong>
+      <div class="stat-metric-title">Ortalama Uyum Puanı Karşılaştırması</div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Tüm İlan Havuzu</span><strong>${avgAll.toFixed(1)} / 10</strong></div>
+        <div class="stat-bar-track is-thin"><div class="stat-bar-fill-gray" style="width:${Math.round(avgAll * 10)}%"></div></div>
       </div>
-      <div class="stat-metric-title" style="margin-top:4px;">Dönüş Yapan Firmalar</div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Başvurulan İlanlar</span><strong>${avgApplied.toFixed(1)} / 10</strong></div>
+        <div class="stat-bar-track is-thin"><div class="stat-bar-fill-blue" style="width:${Math.round(avgApplied * 10)}%"></div></div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Dönüş Yapan İlanlar</span><strong>${repliedCount ? `${avgReplied.toFixed(1)} / 10` : "-"}</strong></div>
+        <div class="stat-bar-track is-thin"><div class="stat-bar-fill-green" style="width:${Math.round(avgReplied * 10)}%"></div></div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Mülakata Çağıran İlanlar</span><strong>${interviewCount ? `${avgInterview.toFixed(1)} / 10` : "-"}</strong></div>
+        <div class="stat-bar-track is-thin"><div class="stat-bar-fill-yellow" style="width:${Math.round(avgInterview * 10)}%"></div></div>
+      </div>
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Puan Bandına Göre Dönüş Performansı</div>
+      ${scoreBandHtml}
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Şehre Göre Başvurular (İlk 5)</div>
+      ${cityBreakdownHtml}
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">ERP Türüne Göre Başvurular</div>
+      ${erpBreakdownHtml}
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Kaynağa Göre Başvurular</div>
+      ${sourceBreakdownHtml}
+    </div>
+
+    <div class="stat-metric-box">
+      <div class="stat-metric-title">Başvuru Temposu &amp; Bekleme</div>
+      <div class="stat-kv-row"><span>Son 7 Günde Başvuru:</span><strong>${last7Count}</strong></div>
+      <div class="stat-kv-row"><span>Günlük Ortalama Tempo:</span><strong>${dailyTempo} başvuru/gün</strong></div>
+      <div class="stat-kv-row"><span>Mail Kaydı Girilen Firma:</span><strong>${mailFilledCount} / ${appliedCount}</strong></div>
+      <div class="stat-kv-row"><span>En Uzun Bekleyen:</span><strong style="color:#FFC90E;">${escapeHtml(oldestWaitingLabel)}</strong></div>
+      <div class="stat-metric-title" style="margin-top:4px;">Mülakata Çağıranlar</div>
+      ${interviewChipsHtml}
+      <div class="stat-metric-title" style="margin-top:4px;">Dönüş Yapanlar</div>
       ${repliedChipsHtml}
     </div>
   `;
 }
 
 $("stats-applied-list").addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-toggle-callback-id]");
-  if (!btn) return;
-  const jobIdStr = btn.dataset.toggleCallbackId;
-  const job = findKnownJob(jobIdStr);
-  const cur = getJobCallbackInfo(job || { id: jobIdStr });
-  persistJobCallback(jobIdStr, { replied: !cur.replied });
+  const cbBtn = e.target.closest("button[data-toggle-callback-id]");
+  if (cbBtn) {
+    const jobIdStr = cbBtn.dataset.toggleCallbackId;
+    const job = findKnownJob(jobIdStr);
+    const cur = getJobCallbackInfo(job || { id: jobIdStr });
+    persistJobCallback(jobIdStr, { replied: !cur.replied });
+    return;
+  }
+
+  const intBtn = e.target.closest("button[data-toggle-interview-id]");
+  if (intBtn) {
+    const jobIdStr = intBtn.dataset.toggleInterviewId;
+    const job = findKnownJob(jobIdStr);
+    const cur = getJobCallbackInfo(job || { id: jobIdStr });
+    persistJobCallback(jobIdStr, { interview: !cur.interview });
+  }
 });
 
 $("stats-applied-list").addEventListener("change", (e) => {
