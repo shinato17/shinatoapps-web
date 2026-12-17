@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6.9" />
+  <link rel="stylesheet" href="style.css?v=7.0" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -103,7 +103,7 @@
             LinkedIn Gönderileri (Son 7 Gün)
           </button>
           <button id="btn-open-stats" class="outline-stats-btn full-btn" type="button">
-            İstatistikler
+            Başvurular
           </button>
         </div>
 
@@ -137,11 +137,11 @@
 
     </main>
 
-    <!-- ==================== İSTATİSTİKLER SAYFASI ==================== -->
+    <!-- ==================== BAŞVURULAR SAYFASI ==================== -->
     <section id="view-stats" class="subpage hidden">
       <div class="subpage-header">
         <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
-        <h2>İSTATİSTİKLER</h2>
+        <h2>BAŞVURULAR</h2>
         <span id="stats-header-badge" class="badge-count">0 başvuru</span>
       </div>
 
@@ -228,6 +228,7 @@
               <button id="btn-deleted-help" class="mini-help-q-btn" type="button" title="Silinen ilanlar nasıl çalışır?">?</button>
             </div>
             <button id="btn-toggle-visit-popup" class="toggle-box-btn active" type="button">İlana Git pop-up çıksın</button>
+            <button id="btn-toggle-apply-note" class="toggle-box-btn active" type="button">Başvurdum notu çıksın</button>
           </div>
 
           <button id="later-waiting-notice" class="later-waiting-notice hidden" type="button" title="Sonraya ertelenen ilanları görüntüle"></button>
@@ -281,6 +282,10 @@
         <label class="checkbox-label">
           <input type="checkbox" id="chk-visit-popup-modal" checked />
           <span>İlana Git deyince bu pencere çıksın</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="chk-apply-note-modal" checked />
+          <span>Başvurdum notu çıksın</span>
         </label>
       </div>
     </div>
@@ -408,7 +413,44 @@
     </div>
   </div>
 
+  <!-- ==================== POP-UP 8: BAŞVURULAR İLAN DETAYI ==================== -->
+  <div id="modal-stats-detail" class="modal-backdrop hidden">
+    <div class="modal-window modal-visit-rich">
+      <button class="modal-close-btn" data-close="modal-stats-detail" type="button">✕</button>
+      <h3 class="modal-title">Başvuru Detayı</h3>
+      <div id="stats-detail-job-info" class="visit-job-info"></div>
+
+      <div class="visit-action-buttons stats-detail-actions">
+        <button id="btn-stats-detail-replied" class="visit-btn-green" type="button">Dönüş Yapıldı</button>
+        <button id="btn-stats-detail-interview" class="visit-btn-yellow" type="button">Mülakata Çağrıldım</button>
+        <button id="btn-stats-detail-rejected" class="visit-btn-red" type="button">Reddedildim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 9: BAŞVURDUM NOT / MAİL KAYDET ==================== -->
+  <div id="modal-apply-note" class="modal-backdrop modal-top-layer hidden">
+    <div class="modal-window modal-narrow">
+      <button id="btn-close-apply-note" class="modal-close-btn" type="button">✕</button>
+      <h3 class="modal-title">Bu Başvuru İçin Not Kaydedecek misin?</h3>
+      <div id="apply-note-job-info" class="apply-note-job-head"></div>
+      <div class="stats-mail-block">
+        <label class="stats-mail-label" for="input-apply-note">Ulaşılan Mail Adresi / Başvuru Notu</label>
+        <input
+          type="text"
+          id="input-apply-note"
+          class="apply-note-input"
+          placeholder="Ulaştığınız mail adresini ya da notu buraya yazınız..."
+        />
+      </div>
+      <div class="confirm-actions">
+        <button id="btn-skip-apply-note" class="outline-gray-btn" type="button">Not Eklemeden Geç</button>
+        <button id="btn-save-apply-note" class="outline-yellow-btn" type="button">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6.9"></script>
+  <script src="app.js?v=7.0"></script>
 </body>
 </html>

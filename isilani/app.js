@@ -3,6 +3,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tIxGTY9z_odsz9Mx7godZw_w-a1aDVT
 const WORKER_URL = "https://erp-kariyer-radari-bridge.mehmethakankaya.workers.dev";
 const ALLOWED_USER_ID = "fab986cf-49b7-4d90-ae42-ddecfee54542";
 const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
+const APPLY_NOTE_POPUP_STORAGE_KEY = "radar_apply_note_popup_enabled";
 const CALLBACK_META_STORAGE_KEY = "radar_callback_meta_v2";
 
 const LINKEDIN_WEEKLY_POST_URLS = [
@@ -92,7 +93,10 @@ const state = {
   selectedScores: new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
   blockDeletedEnabled: true,
   visitPopupEnabled: localStorage.getItem(VISIT_POPUP_STORAGE_KEY) !== "0",
+  applyNotePopupEnabled: localStorage.getItem(APPLY_NOTE_POPUP_STORAGE_KEY) !== "0",
   activeVisitJobId: null,
+  activeStatsDetailJobId: null,
+  activeApplyNoteJob: null,
   callbackMetaCache: loadLocalCallbackMeta(),
   dbCallbackColumnsMissing: false,
   logs: [],
@@ -223,11 +227,15 @@ function scrollToBottom(el) {
 function syncToolbarToggleButtons() {
   const delBtn = $("btn-toggle-block-deleted");
   const popBtn = $("btn-toggle-visit-popup");
+  const noteBtn = $("btn-toggle-apply-note");
   const modChk = $("chk-visit-popup-modal");
+  const noteChk = $("chk-apply-note-modal");
 
   if (delBtn) delBtn.classList.toggle("active", state.blockDeletedEnabled);
   if (popBtn) popBtn.classList.toggle("active", state.visitPopupEnabled);
+  if (noteBtn) noteBtn.classList.toggle("active", state.applyNotePopupEnabled);
   if (modChk) modChk.checked = state.visitPopupEnabled;
+  if (noteChk) noteChk.checked = state.applyNotePopupEnabled;
 }
 
 function setVisitPopupEnabled(val) {
@@ -237,6 +245,17 @@ function setVisitPopupEnabled(val) {
   logPanelAction(
     "Panel",
     `İlana Git pop-up ayarı: ${state.visitPopupEnabled ? "AÇIK" : "KAPALI"}.`,
+    "info"
+  );
+}
+
+function setApplyNotePopupEnabled(val) {
+  state.applyNotePopupEnabled = Boolean(val);
+  localStorage.setItem(APPLY_NOTE_POPUP_STORAGE_KEY, state.applyNotePopupEnabled ? "1" : "0");
+  syncToolbarToggleButtons();
+  logPanelAction(
+    "Panel",
+    `Başvurdum notu pop-up ayarı: ${state.applyNotePopupEnabled ? "AÇIK" : "KAPALI"}.`,
     "info"
   );
 }
@@ -1037,9 +1056,18 @@ function handleJobCardClick(e) {
     return;
   }
 
-  if (action === "apply") updateJobStatus(rawId, "applied");
-  else if (action === "later") updateJobStatus(rawId, "later");
-  else if (action === "dismiss") updateJobStatus(rawId, "dismissed");
+  if (action === "apply") {
+    const willBeApplied = !(job && job.status === "applied");
+    const jobSnap = job ? { ...job } : null;
+    updateJobStatus(rawId, "applied");
+    if (willBeApplied && state.applyNotePopupEnabled && jobSnap) {
+      openApplyNoteModal(jobSnap);
+    }
+  } else if (action === "later") {
+    updateJobStatus(rawId, "later");
+  } else if (action === "dismiss") {
+    updateJobStatus(rawId, "dismissed");
+  }
 }
 
 $("dashboard-jobs-list").addEventListener("click", handleJobCardClick);
@@ -1048,8 +1076,19 @@ $("visit-modal-job-info").addEventListener("click", handleJobCardClick);
 
 $("btn-visit-applied").addEventListener("click", () => {
   const id = state.activeVisitJobId;
-  $("modal-visit-action").classList.add("hidden");
-  if (id) updateJobStatus(id, "applied");
+  if (!id) {
+    $("modal-visit-action").classList.add("hidden");
+    return;
+  }
+  const job = findKnownJob(id);
+  const willBeApplied = !(job && job.status === "applied");
+  const jobSnap = job ? { ...job } : null;
+  updateJobStatus(id, "applied");
+  if (willBeApplied && state.applyNotePopupEnabled && jobSnap) {
+    openApplyNoteModal(jobSnap);
+  } else {
+    $("modal-visit-action").classList.add("hidden");
+  }
 });
 $("btn-visit-later").addEventListener("click", () => {
   const id = state.activeVisitJobId;
@@ -1187,20 +1226,25 @@ function getJobCallbackInfo(job) {
     typeof job.callback_received === "boolean"
       ? (job.callback_received || interview)
       : Boolean(local.replied || interview);
+  const rejected =
+    typeof job.rejected === "boolean"
+      ? job.rejected
+      : Boolean(local.rejected);
   const mail =
     typeof job.callback_mail === "string"
       ? job.callback_mail
       : (local.mail || "");
   const appliedAt = job.applied_at || local.appliedAt || job.created_at;
-  return { replied, interview, mail, appliedAt };
+  return { replied, interview, rejected, mail, appliedAt };
 }
 
-async function persistJobCallback(jobIdStr, patch) {
-  const job = findKnownJob(jobIdStr);
+async function persistJobCallback(jobIdStr, patch, fallbackJob = null) {
+  const job = findKnownJob(jobIdStr) || fallbackJob;
   const prev = getJobCallbackInfo(job || { id: jobIdStr });
 
   let nextReplied = typeof patch.replied === "boolean" ? patch.replied : prev.replied;
   let nextInterview = typeof patch.interview === "boolean" ? patch.interview : prev.interview;
+  let nextRejected = typeof patch.rejected === "boolean" ? patch.rejected : prev.rejected;
 
   if (patch.interview === true) {
     nextReplied = true;
@@ -1215,6 +1259,7 @@ async function persistJobCallback(jobIdStr, patch) {
     ...(state.callbackMetaCache[jobIdStr] || {}),
     replied: nextReplied,
     interview: nextInterview,
+    rejected: nextRejected,
     mail: nextMail,
     appliedAt: prev.appliedAt,
   };
@@ -1223,28 +1268,164 @@ async function persistJobCallback(jobIdStr, patch) {
   if (job) {
     job.callback_received = nextReplied;
     job.interview_invited = nextInterview;
+    job.rejected = nextRejected;
     job.callback_mail = nextMail;
   }
 
-  renderStatsView();
+  if (!$("view-stats").classList.contains("hidden")) {
+    renderStatsView();
+  }
+  if (
+    !$("modal-stats-detail").classList.contains("hidden") &&
+    state.activeStatsDetailJobId === String(jobIdStr) &&
+    job
+  ) {
+    openStatsDetailModal(job);
+  }
 
-  const { error } = await sb
+  let { error } = await sb
     .from("jobs")
     .update({
       callback_received: nextReplied,
       interview_invited: nextInterview,
+      rejected: nextRejected,
       callback_mail: nextMail,
     })
     .eq("id", job ? job.id : jobIdStr);
 
+  if (error && /rejected/i.test(error.message || "")) {
+    const retry = await sb
+      .from("jobs")
+      .update({
+        callback_received: nextReplied,
+        interview_invited: nextInterview,
+        callback_mail: nextMail,
+      })
+      .eq("id", job ? job.id : jobIdStr);
+    if (!state.dbCallbackColumnsMissing) {
+      state.dbCallbackColumnsMissing = true;
+      showToast("Reddedildim tarayıcıya kaydedildi (PC-Mobil için Supabase SQL'ini çalıştır).", 4200);
+    }
+    error = retry.error;
+    if (!error) return;
+  }
+
   if (error) {
-    if (!state.dbCallbackColumnsMissing && /callback_|interview_invited/i.test(error.message || "")) {
+    if (!state.dbCallbackColumnsMissing && /callback_|interview_invited|rejected/i.test(error.message || "")) {
       state.dbCallbackColumnsMissing = true;
       showToast("Tarayıcıya kaydedildi (PC-Mobil senkronu için Supabase SQL'ini çalıştır).", 4200);
     }
   } else {
-    showToast("Dönüş bilgisi kaydedildi.");
+    showToast(typeof patch.mail === "string" ? "Mail / başvuru notu kaydedildi." : "Başvuru durumu kaydedildi.");
   }
+}
+
+function openApplyNoteModal(job) {
+  if (!job) return;
+  state.activeApplyNoteJob = { ...job };
+  const info = getJobCallbackInfo(job);
+  $("apply-note-job-info").innerHTML =
+    `<strong>${escapeHtml(job.company_name || "Belirtilmemiş Firma")}</strong> — ${escapeHtml(job.title)}`;
+  const inp = $("input-apply-note");
+  if (inp) {
+    inp.value = info.mail || "";
+    setTimeout(() => inp.focus(), 40);
+  }
+  $("modal-apply-note").classList.remove("hidden");
+}
+
+function closeApplyNoteModal() {
+  state.activeApplyNoteJob = null;
+  $("modal-apply-note").classList.add("hidden");
+  $("modal-visit-action").classList.add("hidden");
+}
+
+async function saveApplyNoteAndClose() {
+  const job = state.activeApplyNoteJob;
+  const noteVal = ($("input-apply-note").value || "").trim();
+  closeApplyNoteModal();
+  if (job && noteVal) {
+    await persistJobCallback(String(job.id), { mail: noteVal }, job);
+  }
+}
+
+function openStatsDetailModal(job) {
+  if (!job) return;
+  const jobIdStr = escapeHtml(String(job.id));
+  state.activeStatsDetailJobId = String(job.id);
+
+  const info = getJobCallbackInfo(job);
+  const cleanCity = normalizeCityClient(job.location);
+  const parsed = parseJobSummaryAndCrit(job);
+  const descText = `${job.ai_reason ? `${job.ai_reason} — ` : ""}${parsed.cleanSummary || ""}`.trim();
+  const hrArr = Array.isArray(job.hr_contacts) ? job.hr_contacts : [];
+  const hrHtml = hrArr
+    .slice(0, 4)
+    .map((c) => {
+      const rolePart = c.role ? ` | ${escapeHtml(c.role)}` : "";
+      return `<a class="hr-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">👤 ${escapeHtml(c.name)}${rolePart}</a>`;
+    })
+    .join("");
+
+  const badges = [];
+  if (info.interview) badges.push(`<span style="color:#FFC90E;font-weight:700;">[Mülakata Çağrıldım]</span>`);
+  else if (info.replied) badges.push(`<span style="color:#2AD95D;font-weight:700;">[Dönüş Yapıldı]</span>`);
+  if (info.rejected) badges.push(`<span style="color:#EB3324;font-weight:700;">[Reddedildim]</span>`);
+  if (!badges.length) badges.push(`<span style="color:#2AD95D;font-weight:700;">[Başvuruldu]</span>`);
+
+  const levelTag = job.ai_level && job.ai_level !== "Belirsiz" ? ` • ${escapeHtml(job.ai_level)}` : "";
+
+  $("stats-detail-job-info").innerHTML = `
+    <div class="visit-rich-top">
+      <div class="visit-rich-head">
+        <div class="visit-rich-city">${escapeHtml(cleanCity)} ${badges.join(" ")}</div>
+        <div class="visit-rich-title">${escapeHtml(job.title)}</div>
+        <div class="visit-rich-company">${escapeHtml(job.company_name)}</div>
+      </div>
+      <div class="visit-rich-scorebox">
+        <div class="visit-rich-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
+        <div class="visit-rich-date">Başvuru: ${formatDateTR(info.appliedAt)}</div>
+      </div>
+    </div>
+
+    <div class="visit-rich-crit">
+      <div class="visit-rich-crit-title">Kritik Şartlar</div>
+      <div><strong>Deneyim:</strong> ${escapeHtml(parsed.deneyim)} &nbsp;•&nbsp; <strong>Araçlar:</strong> ${escapeHtml(parsed.araclar)}</div>
+      <div><strong>İngilizce:</strong> ${escapeHtml(parsed.ingilizce)} &nbsp;•&nbsp; <strong>Askerlik:</strong> ${escapeHtml(parsed.askerlik)} &nbsp;•&nbsp; <strong>Eğitim:</strong> ${escapeHtml(parsed.egitim)}</div>
+    </div>
+
+    ${descText ? `<div class="visit-rich-desc">${escapeHtml(descText)}</div>` : ""}
+
+    <div class="visit-rich-meta">
+      <span>${escapeHtml(job.erp_type || "ERP")}${levelTag} • ${escapeHtml(job.source || "")}</span>
+      ${info.mail ? `<span>📝 Mail / Not: ${escapeHtml(info.mail)}</span>` : ""}
+      ${job.apply_email ? `<span>✉️ İlan Maili: ${escapeHtml(job.apply_email)}</span>` : ""}
+    </div>
+
+    <div class="visit-rich-tools">
+      ${hrHtml}
+      <button class="btn-copy" data-action="copy" data-id="${jobIdStr}" type="button">📋 Kopyala</button>
+      <a class="visit-reopen-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">↗ İlanı Aç</a>
+    </div>
+  `;
+
+  const btnRep = $("btn-stats-detail-replied");
+  const btnInt = $("btn-stats-detail-interview");
+  const btnRej = $("btn-stats-detail-rejected");
+  if (btnRep) {
+    btnRep.classList.toggle("is-active", info.replied);
+    btnRep.textContent = info.replied ? "✓ Dönüş Yapıldı" : "Dönüş Yapıldı";
+  }
+  if (btnInt) {
+    btnInt.classList.toggle("is-active", info.interview);
+    btnInt.textContent = info.interview ? "★ Mülakata Çağrıldım" : "Mülakata Çağrıldım";
+  }
+  if (btnRej) {
+    btnRej.classList.toggle("is-active", info.rejected);
+    btnRej.textContent = info.rejected ? "✕ Reddedildim" : "Reddedildim";
+  }
+
+  $("modal-stats-detail").classList.remove("hidden");
 }
 
 async function loadStatsAndRender() {
@@ -1378,20 +1559,27 @@ function renderStatsView() {
   const appliedCount = appliedJobs.length;
   const repliedJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).replied);
   const interviewJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).interview);
+  const rejectedJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).rejected);
 
   const repliedCount = repliedJobs.length;
   const interviewCount = interviewJobs.length;
-  const notRepliedCount = Math.max(0, appliedCount - repliedCount);
+  const rejectedCount = rejectedJobs.length;
+  const notRepliedCount = appliedJobs.filter((j) => {
+    const inf = getJobCallbackInfo(j);
+    return !inf.replied && !inf.rejected;
+  }).length;
   const mailFilledCount = appliedJobs.filter((j) => getJobCallbackInfo(j).mail.trim() !== "").length;
 
   const applyPctNum = totalJobs > 0 ? (appliedCount / totalJobs) * 100 : 0;
   const replyPctNum = appliedCount > 0 ? (repliedCount / appliedCount) * 100 : 0;
   const interviewPctNum = appliedCount > 0 ? (interviewCount / appliedCount) * 100 : 0;
+  const rejectedPctNum = appliedCount > 0 ? (rejectedCount / appliedCount) * 100 : 0;
   const replyToInterviewPctNum = repliedCount > 0 ? (interviewCount / repliedCount) * 100 : 0;
 
   const applyPctStr = applyPctNum.toFixed(1);
   const replyPctStr = replyPctNum.toFixed(1);
   const interviewPctStr = interviewPctNum.toFixed(1);
+  const rejectedPctStr = rejectedPctNum.toFixed(1);
   const replyToInterviewPctStr = replyToInterviewPctNum.toFixed(1);
 
   const oneInReply = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
@@ -1443,7 +1631,7 @@ function renderStatsView() {
     if (!Number.isNaN(ms)) {
       if (nowMs - ms <= sevenDaysMs) last7Count += 1;
       if (earliestAppliedMs === null || ms < earliestAppliedMs) earliestAppliedMs = ms;
-      if (!info.replied && (oldestWaitingMs === null || ms < oldestWaitingMs)) {
+      if (!info.replied && !info.rejected && (oldestWaitingMs === null || ms < oldestWaitingMs)) {
         oldestWaitingMs = ms;
         oldestWaitingJob = j;
       }
@@ -1480,7 +1668,7 @@ function renderStatsView() {
     4
   );
 
-  $("stats-header-badge").textContent = `${appliedCount} Başvuru • ${repliedCount} Dönüş • ${interviewCount} Mülakat`;
+  $("stats-header-badge").textContent = `${appliedCount} Başvuru • ${repliedCount} Dönüş • ${interviewCount} Mülakat • ${rejectedCount} Ret`;
   $("stats-applied-subcount").textContent = `${appliedCount} şirket`;
 
   const listEl = $("stats-applied-list");
@@ -1492,7 +1680,9 @@ function renderStatsView() {
         const jId = escapeHtml(String(job.id));
         const info = getJobCallbackInfo(job);
         const cleanCity = normalizeCityClient(job.location);
-        const cardCls = info.interview
+        const cardCls = info.rejected
+          ? "has-rejected"
+          : info.interview
           ? "has-interview"
           : info.replied
           ? "has-callback"
@@ -1501,22 +1691,25 @@ function renderStatsView() {
         return `
           <article class="stats-app-card ${cardCls}" data-stats-id="${jId}">
             <div class="stats-app-left">
-              <div class="stats-company-row">
-                <div class="stats-company-name">${escapeHtml(job.company_name || "Belirtilmemiş Firma")}</div>
-                <span class="stats-job-sub">(${escapeHtml(job.title)} • ${escapeHtml(cleanCity)} • ${escapeHtml(job.ai_score)}/10)</span>
+              <div class="stats-company-top">
+                <div class="stats-company-row">
+                  <div class="stats-company-name">${escapeHtml(job.company_name || "Belirtilmemiş Firma")}</div>
+                  <span class="stats-job-sub">(${escapeHtml(job.title)} • ${escapeHtml(cleanCity)} • ${escapeHtml(job.ai_score)}/10)</span>
+                </div>
+                <button type="button" class="btn-stats-detail" data-open-stats-detail-id="${jId}">Detay</button>
               </div>
 
               <div class="stats-applied-date">Başvuru Tarihi: ${formatDateTR(info.appliedAt)}</div>
 
               <div class="stats-mail-block">
-                <label class="stats-mail-label" for="mail-input-${jId}">Hangi mail adresiyle şirket bana ulaştı?</label>
+                <label class="stats-mail-label" for="mail-input-${jId}">Ulaşılan Mail Adresi / Başvuru Notu</label>
                 <input
                   type="text"
                   id="mail-input-${jId}"
                   class="stats-mail-input"
                   data-mail-job-id="${jId}"
                   value="${escapeHtml(info.mail)}"
-                  placeholder="Boş bırakılabilir — ulaşılan mail adresini buraya yaz..."
+                  placeholder="Ulaştığınız mail adresini ya da notu buraya yazınız..."
                 />
               </div>
             </div>
@@ -1537,6 +1730,14 @@ function renderStatsView() {
               >
                 ${info.interview ? "★ Mülakata Çağrıldım" : "Mülakata Çağrıldım"}
               </button>
+
+              <button
+                type="button"
+                class="btn-rejected-toggle ${info.rejected ? "is-rejected" : ""}"
+                data-toggle-rejected-id="${jId}"
+              >
+                ${info.rejected ? "✕ Reddedildim" : "Reddedildim"}
+              </button>
             </div>
           </article>
         `;
@@ -1555,6 +1756,12 @@ function renderStatsView() {
         .map((j) => `<span class="stat-replied-chip">${escapeHtml(j.company_name)}</span>`)
         .join("")}</div>`
     : `<div class="muted-hint">Henüz dönüş işaretlenmedi.</div>`;
+
+  const rejectedChipsHtml = rejectedJobs.length
+    ? `<div class="stat-replied-chips">${rejectedJobs
+        .map((j) => `<span class="stat-rejected-chip">${escapeHtml(j.company_name)}</span>`)
+        .join("")}</div>`
+    : `<div class="muted-hint">Henüz ret işaretlenmedi.</div>`;
 
   $("stats-summary-box").innerHTML = `
     <div class="stat-metric-box">
@@ -1576,21 +1783,22 @@ function renderStatsView() {
           <span class="stat-kpi-sub">${interviewCount} / ${repliedCount} dönüş</span>
         </div>
         <div class="stat-kpi-card">
-          <span class="stat-kpi-label">Havuz → Başvuru</span>
-          <span class="stat-big-percent is-blue">%${applyPctStr}</span>
-          <span class="stat-kpi-sub">${appliedCount} / ${totalJobs} ilan</span>
+          <span class="stat-kpi-label">Ret Oranı</span>
+          <span class="stat-big-percent is-red">%${rejectedPctStr}</span>
+          <span class="stat-kpi-sub">${rejectedCount} / ${appliedCount} başvuru</span>
         </div>
       </div>
 
       <div class="stat-bar-track">
         <div class="stat-bar-fill-yellow" style="width:${Math.round(interviewPctNum)}%" title="Mülakat"></div>
         <div class="stat-bar-fill-green" style="width:${Math.max(0, Math.round(replyPctNum - interviewPctNum))}%" title="Sadece Dönüş"></div>
-        <div class="stat-bar-fill-red" style="width:${appliedCount > 0 ? Math.max(0, 100 - Math.round(replyPctNum)) : 0}%" title="Dönüş Yok"></div>
+        <div class="stat-bar-fill-red" style="width:${Math.round(rejectedPctNum)}%" title="Reddedildim"></div>
       </div>
 
+      <div class="stat-kv-row"><span>Havuz → Başvuru:</span><strong>%${applyPctStr} (${appliedCount}/${totalJobs})</strong></div>
       <div class="stat-kv-row"><span>Dönüş Sıklığı:</span><strong>${oneInReply ? `${oneInReply} başvuruda 1 dönüş` : "Henüz veri yok"}</strong></div>
       <div class="stat-kv-row"><span>Mülakat Sıklığı:</span><strong>${oneInInterview ? `${oneInInterview} başvuruda 1 mülakat` : "Henüz veri yok"}</strong></div>
-      <div class="stat-story-line">${totalJobs} ilandan <strong>${appliedCount}</strong>'ine başvuruldu; <strong>${repliedCount}</strong> dönüş, <strong>${interviewCount}</strong> mülakat, <strong>${notRepliedCount}</strong> bekleyen.</div>
+      <div class="stat-story-line">${totalJobs} ilandan <strong>${appliedCount}</strong>'ine başvuruldu; <strong>${repliedCount}</strong> dönüş, <strong>${interviewCount}</strong> mülakat, <strong>${rejectedCount}</strong> ret, <strong>${notRepliedCount}</strong> bekleyen.</div>
     </div>
 
     <div class="stat-metric-box">
@@ -1610,6 +1818,10 @@ function renderStatsView() {
       <div class="funnel-row">
         <div class="funnel-label-row"><span>Mülakata Çağrıldım</span><strong>${interviewCount} (%${interviewPctStr})</strong></div>
         <div class="stat-bar-track"><div class="stat-bar-fill-yellow" style="width:${Math.round(interviewPctNum)}%"></div></div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label-row"><span>Reddedildim</span><strong>${rejectedCount} (%${rejectedPctStr})</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill-red" style="width:${Math.round(rejectedPctNum)}%"></div></div>
       </div>
       <div class="stat-kv-row" style="margin-top:2px;">
         <span>Yeni: <strong>${newCount}</strong></span>
@@ -1668,11 +1880,20 @@ function renderStatsView() {
       ${interviewChipsHtml}
       <div class="stat-metric-title" style="margin-top:4px;">Dönüş Yapanlar</div>
       ${repliedChipsHtml}
+      <div class="stat-metric-title" style="margin-top:4px;">Reddedilenler</div>
+      ${rejectedChipsHtml}
     </div>
   `;
 }
 
 $("stats-applied-list").addEventListener("click", (e) => {
+  const detailBtn = e.target.closest("button[data-open-stats-detail-id]");
+  if (detailBtn) {
+    const job = findKnownJob(detailBtn.dataset.openStatsDetailId);
+    if (job) openStatsDetailModal(job);
+    return;
+  }
+
   const cbBtn = e.target.closest("button[data-toggle-callback-id]");
   if (cbBtn) {
     const jobIdStr = cbBtn.dataset.toggleCallbackId;
@@ -1688,6 +1909,15 @@ $("stats-applied-list").addEventListener("click", (e) => {
     const job = findKnownJob(jobIdStr);
     const cur = getJobCallbackInfo(job || { id: jobIdStr });
     persistJobCallback(jobIdStr, { interview: !cur.interview });
+    return;
+  }
+
+  const rejBtn = e.target.closest("button[data-toggle-rejected-id]");
+  if (rejBtn) {
+    const jobIdStr = rejBtn.dataset.toggleRejectedId;
+    const job = findKnownJob(jobIdStr);
+    const cur = getJobCallbackInfo(job || { id: jobIdStr });
+    persistJobCallback(jobIdStr, { rejected: !cur.rejected });
   }
 });
 
@@ -2299,6 +2529,48 @@ $("btn-deleted-help").addEventListener("click", () => {
 $("later-waiting-notice").addEventListener("click", () => {
   const laterTab = document.querySelector('.status-tab-btn[data-status-filter="later"]');
   if (laterTab) laterTab.click();
+});
+
+/* ==================== v7.0: DETAY & BAŞVURU NOTU DİNLEYİCİLERİ ==================== */
+$("btn-toggle-apply-note").addEventListener("click", () => {
+  setApplyNotePopupEnabled(!state.applyNotePopupEnabled);
+});
+
+$("chk-apply-note-modal").addEventListener("change", (e) => {
+  setApplyNotePopupEnabled(e.target.checked);
+});
+
+$("btn-close-apply-note").addEventListener("click", closeApplyNoteModal);
+$("btn-skip-apply-note").addEventListener("click", closeApplyNoteModal);
+$("btn-save-apply-note").addEventListener("click", saveApplyNoteAndClose);
+$("input-apply-note").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    saveApplyNoteAndClose();
+  }
+});
+
+$("stats-detail-job-info").addEventListener("click", handleJobCardClick);
+
+$("btn-stats-detail-replied").addEventListener("click", () => {
+  const id = state.activeStatsDetailJobId;
+  if (!id) return;
+  const cur = getJobCallbackInfo(findKnownJob(id) || { id });
+  persistJobCallback(id, { replied: !cur.replied });
+});
+
+$("btn-stats-detail-interview").addEventListener("click", () => {
+  const id = state.activeStatsDetailJobId;
+  if (!id) return;
+  const cur = getJobCallbackInfo(findKnownJob(id) || { id });
+  persistJobCallback(id, { interview: !cur.interview });
+});
+
+$("btn-stats-detail-rejected").addEventListener("click", () => {
+  const id = state.activeStatsDetailJobId;
+  if (!id) return;
+  const cur = getJobCallbackInfo(findKnownJob(id) || { id });
+  persistJobCallback(id, { rejected: !cur.rejected });
 });
 
 checkInitialSession();
