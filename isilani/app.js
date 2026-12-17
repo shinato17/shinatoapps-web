@@ -384,10 +384,20 @@ async function refreshTokensFromWorker(silent = false) {
     if (data && data.ok && typeof data.balance === "number") {
       state.liveSerperBalance = data.balance;
     }
+    if (data && data.groq && data.groq.ok) {
+      state.liveGroq = data.groq;
+    }
     await loadSettings();
     if (!silent) {
       await loadLogs();
-      showToast("Token bakiyeleri yenilendi.");
+      if (data && data.groq && data.groq.missingKey) {
+        showToast("Serper yenilendi. Groq için Cloudflare'e GROQ_API_KEY ekle.", 4000);
+      } else if (data && data.groq && data.groq.ok) {
+        const tLbl = data.groq.tier > 0 ? `${data.groq.tier}. model` : "Tümü Dolu";
+        showToast(`Yenilendi • Groq: ${tLbl}`);
+      } else {
+        showToast("Token bakiyeleri yenilendi.");
+      }
     }
   } catch (err) {
     if (!silent) {
@@ -398,6 +408,7 @@ async function refreshTokensFromWorker(silent = false) {
     if (btn && !(state.settings && state.settings.is_running)) btn.disabled = false;
   }
 }
+
 
 function applyScanButtonState(btn, isRunning) {
   if (!btn) return;
