@@ -102,6 +102,12 @@ const state = {
   userScrolledLogsUp: false,
   liveSerperBalance: null,
   liveGroq: null,
+  pendingJobUpdates: new Map(),
+  dashboardFetchSeq: 0,
+  lastDashboardSig: "",
+  statsDateMode: "all",
+  statsDateStart: "",
+  statsDateEnd: "",
   confirmCallback: null,
   pollTimer: null,
 };
@@ -536,7 +542,25 @@ async function loadSettings() {
   applyScanningLockUI(isRunning);
 }
 
+function getJobsSignature(list) {
+  return list
+    .map((j) => `${j.id}:${j.status}:${j.ai_score}:${j.company_name || ""}`)
+    .join("|");
+}
+
+function renderDashboardPreservingScroll(force = false) {
+  const container = $("dashboard-jobs-list");
+  if (!container) return;
+  const sig = getJobsSignature(state.dashboardJobs);
+  if (!force && sig === state.lastDashboardSig) return;
+  const prevScroll = container.scrollTop;
+  state.lastDashboardSig = sig;
+  renderJobCards(container, state.dashboardJobs, { selectable: false });
+  container.scrollTop = prevScroll;
+}
+
 async function loadDashboardJobs() {
+  const mySeq = ++state.dashboardFetchSeq;
   const minScore = state.settings ? Number(state.settings.min_panel_score ?? 5) : 5;
   const { data, error } = await sb
     .from("jobs")
@@ -545,11 +569,29 @@ async function loadDashboardJobs() {
     .gte("ai_score", minScore)
     .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(120);
 
-  if (error) return;
-  state.dashboardJobs = data || [];
-  renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
+  if (error || mySeq !== state.dashboardFetchSeq) return;
+
+  const now = Date.now();
+  for (const [k, v] of state.pendingJobUpdates.entries()) {
+    if (now - v.ts > 10000) state.pendingJobUpdates.delete(k);
+  }
+
+  const filtered = [];
+  for (const row of data || []) {
+    const pend = state.pendingJobUpdates.get(String(row.id));
+    if (pend) {
+      if (pend.status === "applied" || pend.status === "dismissed") continue;
+      filtered.push({ ...row, status: pend.status });
+    } else {
+      filtered.push(row);
+    }
+  }
+
+  state.dashboardJobs = filtered;
+  renderDashboardPreservingScroll(false);
 }
 
 async function loadLogs() {
@@ -591,19 +633,133 @@ $("live-logs-box").addEventListener("scroll", () => {
 });
 
 /* ==================== İLAN KARTLARI & İLANA GİT POP-UP ==================== */
+function parseJobSummaryAndCrit(job) {
+  const raw = String(job.raw_summary || "");
+  const marker = "Kritik Şartlar:";
+  const idx = raw.indexOf(marker);
+  let cleanSummary = raw.trim();
+  let critRaw = "";
+
+  if (idx !== -1) {
+    cleanSummary = raw.slice(0, idx).trim();
+    critRaw = raw.slice(idx + marker.length).trim();
+  }
+
+  const fields = {
+    deneyim: "",
+    araclar: "",
+    ingilizce: "",
+    askerlik: "",
+    egitim: "",
+  };
+
+  if (critRaw) {
+    critRaw.split("|").forEach((seg) => {
+      const colon = seg.indexOf(":");
+      if (colon === -1) return;
+      const k = foldTr(seg.slice(0, colon));
+      const v = seg.slice(colon + 1).trim();
+      if (k.includes("deneyim")) fields.deneyim = v;
+      else if (k.includes("arac")) fields.araclar = v;
+      else if (k.includes("ingilizce") || k.includes("dil")) fields.ingilizce = v;
+      else if (k.includes("asker")) fields.askerlik = v;
+      else if (k.includes("egitim")) fields.egitim = v;
+    });
+  } else {
+    // Eski kayıtlar için metinden akıllı yedek çıkarım
+    const blob = `${job.title || ""} ${job.ai_reason || ""} ${cleanSummary}`;
+    const norm = foldTr(blob);
+
+    const expM = blob.match(/(\d+\s*[-–]\s*\d+\s*y[ıi]l|\d+\+?\s*y[ıi]l\s*deneyim(?:li)?|yeni\s*mezun|yeti[şs]tirilmek\s*[üu]zere)/i);
+    if (expM) fields.deneyim = expM[1].trim();
+    else if (job.ai_level && job.ai_level !== "Belirsiz") fields.deneyim = job.ai_level;
+
+    const toolList = [];
+    const knownTools = [
+      ["SAP B1", /\bsap\s*(?:b1|business\s*one)\b/i],
+      ["SAP MM", /\bsap\s*mm\b/i],
+      ["SAP SD", /\bsap\s*sd\b/i],
+      ["SAP FI", /\bsap\s*fi\b/i],
+      ["SAP CO", /\bsap\s*co\b/i],
+      ["SAP EWM", /\bsap\s*ewm\b/i],
+      ["SAP S/4HANA", /s\/?4\s*hana/i],
+      ["SAP ABAP", /\babap\b/i],
+      ["SAP", /\bsap\b/i],
+      ["Logo ERP", /\blogo\b/i],
+      ["Netsis", /\bnetsis\b/i],
+      ["Canias", /\bcanias\b/i],
+      ["IFS", /\bifs\b/i],
+      ["Odoo", /\bodoo\b/i],
+      ["Nebim", /\bnebim\b/i],
+      ["Dynamics", /\bdynamics\b/i],
+      ["SQL", /\b(?:t-?sql|pl\/?sql|ms\s*sql|sql)\b/i],
+      ["Python", /\bpython\b/i],
+      ["Excel/VBA", /\b(?:excel|vba)\b/i],
+      ["Power BI", /power\s*bi/i],
+    ];
+    for (const [label, re] of knownTools) {
+      if (re.test(blob)) toolList.push(label);
+    }
+    if (!toolList.length && job.erp_type && job.erp_type !== "ERP Dışı") toolList.push(job.erp_type);
+    if (toolList.length) fields.araclar = toolList.slice(0, 8).join(", ");
+
+    if (norm.includes("ingilizce") || norm.includes("english")) {
+      if (norm.includes("ileri") || norm.includes("akici") || norm.includes("fluent") || norm.includes("advanced")) {
+        fields.ingilizce = "İleri / Akıcı";
+      } else if (norm.includes("iyi")) {
+        fields.ingilizce = "İyi derece";
+      } else {
+        fields.ingilizce = "İsteniyor (ilanda kontrol et)";
+      }
+    }
+    if (norm.includes("ikinci yabanci dil")) {
+      fields.ingilizce = fields.ingilizce ? `${fields.ingilizce} + 2. yabancı dil` : "2. yabancı dil zorunlu";
+    }
+
+    if (norm.includes("askerlik") || norm.includes("tecil")) {
+      const tM = blob.match(/(\d+\s*y[ıi]l\s*tecil(?:li)?)/i);
+      fields.askerlik = tM ? tM[1] : "Askerlik şartı mevcut (ilanda kontrol et)";
+    }
+    if (norm.includes("yalniz muhendislik") || norm.includes("sadece muhendislik")) {
+      fields.egitim = "Sadece Mühendislik";
+    } else if (norm.includes("ybs") || norm.includes("yonetim bilisim")) {
+      fields.egitim = "YBS / İlgili lisans";
+    }
+  }
+
+  return {
+    cleanSummary,
+    critRaw,
+    deneyim: fields.deneyim || "Belirtilmemiş",
+    araclar: fields.araclar || "Belirtilmemiş",
+    ingilizce: fields.ingilizce || "Belirtilmemiş",
+    askerlik: fields.askerlik || "Belirtilmemiş",
+    egitim: fields.egitim || "Belirtilmemiş",
+  };
+}
+
 function buildGeminiCopyText(job) {
   const hrList = Array.isArray(job.hr_contacts) && job.hr_contacts.length
     ? job.hr_contacts.map((c) => `${c.name}${c.role ? ` | ${c.role}` : ""} (${c.url})`).join(" ; ")
     : "Yok";
+  const parsed = parseJobSummaryAndCrit(job);
+  const levelPart = job.ai_level && job.ai_level !== "Belirsiz" ? ` • ${job.ai_level}` : "";
+
   return [
     `Pozisyon: ${job.title}`,
     `Şirket: ${job.company_name}`,
     `Şehir: ${normalizeCityClient(job.location)}`,
-    `Uyum Puanı: ${job.ai_score}/10 (${job.erp_type || "ERP"})`,
+    `Uyum Puanı: ${job.ai_score}/10 (${job.erp_type || "ERP"}${levelPart})`,
     `Başvuru: ${job.apply_method === "E-posta" && job.apply_email ? job.apply_email : job.url}`,
     `İK / Yetkili: ${hrList}`,
-    `Özet: ${job.ai_reason || ""} ${job.raw_summary || ""}`.trim(),
-    `Görev: Bu ilana ve profilime (YBS mezunu, 70 gün SAP Business One stajı, T-SQL, Python, Excel VBA) uygun kısa ve net bir başvuru mesajı/mail taslağı hazırla.`,
+    `Kritik Şartlar:`,
+    `- Deneyim Yılı: ${parsed.deneyim}`,
+    `- İstenen Araçlar: ${parsed.araclar}`,
+    `- İngilizce / Dil: ${parsed.ingilizce}`,
+    `- Askerlik Durumu: ${parsed.askerlik}`,
+    `- Eğitim: ${parsed.egitim}`,
+    `Özet & Değerlendirme: ${job.ai_reason || ""} ${parsed.cleanSummary || ""}`.trim(),
+    `Görev: Bu ilandaki kritik şartları profilimle (YBS mezunu, 70 gün SAP Business One stajı, T-SQL, Python, Excel VBA, askerlik tecil Ağustos 2028) kıyaslayıp önce tek bakışta uygunluk analizimi yap, uygunsa kısa ve net bir başvuru mesajı/mail taslağı hazırla.`,
   ].join("\n");
 }
 
@@ -650,7 +806,11 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
         ? `<input type="checkbox" class="job-checkbox" data-job-id="${jobIdStr}" />`
         : "";
 
-      const descText = `${job.ai_reason ? `${job.ai_reason} — ` : ""}${job.raw_summary || ""}`.trim();
+      const parsed = parseJobSummaryAndCrit(job);
+      const descText = `${job.ai_reason ? `${job.ai_reason} — ` : ""}${parsed.cleanSummary || ""}`.trim();
+      const critHtml = parsed.critRaw
+        ? `<div class="job-crit-line"><strong>Kritik Şartlar:</strong> ${escapeHtml(parsed.critRaw)}</div>`
+        : "";
 
       return `
         <article class="job-card ${cardStatusClass}" data-id="${jobIdStr}">
@@ -663,6 +823,7 @@ function renderJobCards(container, jobsArr, opts = { selectable: false }) {
               <div class="job-title">${escapeHtml(job.title)}</div>
               <div class="job-company">${escapeHtml(job.company_name)}</div>
               ${descText ? `<div class="job-desc">${escapeHtml(descText)}</div>` : ""}
+              ${critHtml}
             </div>
             <div class="job-right">
               <div class="job-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
@@ -698,7 +859,8 @@ function findKnownJob(rawId) {
 }
 
 async function updateJobStatus(rawId, requestedStatus) {
-  const job = findKnownJob(rawId);
+  const sId = String(rawId);
+  const job = findKnownJob(sId);
   const newStatus = job && job.status === requestedStatus ? "new" : requestedStatus;
   const nowIso = newStatus === "applied" ? new Date().toISOString() : null;
 
@@ -710,30 +872,32 @@ async function updateJobStatus(rawId, requestedStatus) {
   };
   const label = labelMap[newStatus] || newStatus;
 
+  state.dashboardFetchSeq++;
+  state.pendingJobUpdates.set(sId, { status: newStatus, ts: Date.now() });
+
   if (newStatus === "applied") {
-    const sId = String(rawId);
     const prev = state.callbackMetaCache[sId] || {};
     state.callbackMetaCache[sId] = { ...prev, appliedAt: nowIso };
     saveLocalCallbackMeta(state.callbackMetaCache);
   }
 
   if (newStatus === "applied" || newStatus === "dismissed") {
-    state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== String(rawId));
+    state.dashboardJobs = state.dashboardJobs.filter((j) => String(j.id) !== sId);
   } else {
     state.dashboardJobs.forEach((j) => {
-      if (String(j.id) === String(rawId)) {
+      if (String(j.id) === sId) {
         j.status = newStatus;
       }
     });
   }
   state.allJobs.forEach((j) => {
-    if (String(j.id) === String(rawId)) {
+    if (String(j.id) === sId) {
       j.status = newStatus;
       if (nowIso) j.applied_at = nowIso;
     }
   });
 
-  renderJobCards($("dashboard-jobs-list"), state.dashboardJobs, { selectable: false });
+  renderDashboardPreservingScroll(true);
   if (!$("view-all-jobs").classList.contains("hidden")) {
     applyAllJobsFilters();
   }
@@ -756,6 +920,7 @@ async function updateJobStatus(rawId, requestedStatus) {
   }
 
   if (!error) {
+    setTimeout(() => state.pendingJobUpdates.delete(sId), 1500);
     showToast(newStatus === "new" ? "İlan durumu sıfırlandı." : `${label} olarak işaretlendi.`);
     await logPanelAction(
       "Panel",
@@ -766,6 +931,7 @@ async function updateJobStatus(rawId, requestedStatus) {
       await loadDashboardJobs();
     }
   } else {
+    state.pendingJobUpdates.delete(sId);
     showToast(`Durum güncellenemedi: ${error.message}`);
     await loadDashboardJobs();
     if (!$("view-all-jobs").classList.contains("hidden")) {
@@ -776,9 +942,65 @@ async function updateJobStatus(rawId, requestedStatus) {
 
 function openVisitActionModal(job) {
   if (!job) return;
+  const jobIdStr = escapeHtml(String(job.id));
   state.activeVisitJobId = String(job.id);
-  $("visit-modal-job-info").innerHTML =
-    `<strong>${escapeHtml(job.title)}</strong><br/><span>${escapeHtml(job.company_name)} • ${escapeHtml(normalizeCityClient(job.location))} (${escapeHtml(job.ai_score)}/10)</span>`;
+
+  const cleanCity = normalizeCityClient(job.location);
+  const parsed = parseJobSummaryAndCrit(job);
+  const descText = `${job.ai_reason ? `${job.ai_reason} — ` : ""}${parsed.cleanSummary || ""}`.trim();
+  const hrArr = Array.isArray(job.hr_contacts) ? job.hr_contacts : [];
+  const hrHtml = hrArr
+    .slice(0, 4)
+    .map((c) => {
+      const rolePart = c.role ? ` | ${escapeHtml(c.role)}` : "";
+      return `<a class="hr-link" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">👤 ${escapeHtml(c.name)}${rolePart}</a>`;
+    })
+    .join("");
+
+  const statusBadge =
+    job.status === "applied"
+      ? `<span style="color:#2AD95D;font-weight:700;">[Başvuruldu]</span>`
+      : job.status === "later"
+      ? `<span style="color:#FFC90E;font-weight:700;">[Sonraya Ertelendi]</span>`
+      : job.status === "dismissed"
+      ? `<span style="color:#EB3324;font-weight:700;">[Boşverildi]</span>`
+      : "";
+
+  const levelTag = job.ai_level && job.ai_level !== "Belirsiz" ? ` • ${escapeHtml(job.ai_level)}` : "";
+
+  $("visit-modal-job-info").innerHTML = `
+    <div class="visit-rich-top">
+      <div class="visit-rich-head">
+        <div class="visit-rich-city">${escapeHtml(cleanCity)} ${statusBadge}</div>
+        <div class="visit-rich-title">${escapeHtml(job.title)}</div>
+        <div class="visit-rich-company">${escapeHtml(job.company_name)}</div>
+      </div>
+      <div class="visit-rich-scorebox">
+        <div class="visit-rich-score">Puan: ${escapeHtml(job.ai_score)}/10</div>
+        <div class="visit-rich-date">${formatDateTR(job.created_at)}</div>
+      </div>
+    </div>
+
+    <div class="visit-rich-crit">
+      <div class="visit-rich-crit-title">Kritik Şartlar</div>
+      <div><strong>Deneyim:</strong> ${escapeHtml(parsed.deneyim)} &nbsp;•&nbsp; <strong>Araçlar:</strong> ${escapeHtml(parsed.araclar)}</div>
+      <div><strong>İngilizce:</strong> ${escapeHtml(parsed.ingilizce)} &nbsp;•&nbsp; <strong>Askerlik:</strong> ${escapeHtml(parsed.askerlik)} &nbsp;•&nbsp; <strong>Eğitim:</strong> ${escapeHtml(parsed.egitim)}</div>
+    </div>
+
+    ${descText ? `<div class="visit-rich-desc">${escapeHtml(descText)}</div>` : ""}
+
+    <div class="visit-rich-meta">
+      <span>${escapeHtml(job.erp_type || "ERP")}${levelTag} • ${escapeHtml(job.source || "")}</span>
+      ${job.apply_email ? `<span>✉️ ${escapeHtml(job.apply_email)}</span>` : ""}
+    </div>
+
+    <div class="visit-rich-tools">
+      ${hrHtml}
+      <button class="btn-copy" data-action="copy" data-id="${jobIdStr}" type="button">📋 Kopyala</button>
+      <a class="visit-reopen-link" href="${escapeHtml(job.url)}" target="_blank" rel="noopener noreferrer">↗ İlanı Tekrar Aç</a>
+    </div>
+  `;
+
   syncToolbarToggleButtons();
   $("modal-visit-action").classList.remove("hidden");
 }
@@ -822,6 +1044,7 @@ function handleJobCardClick(e) {
 
 $("dashboard-jobs-list").addEventListener("click", handleJobCardClick);
 $("all-jobs-list").addEventListener("click", handleJobCardClick);
+$("visit-modal-job-info").addEventListener("click", handleJobCardClick);
 
 $("btn-visit-applied").addEventListener("click", () => {
   const id = state.activeVisitJobId;
@@ -1084,17 +1307,73 @@ function buildBreakdownHtml(items, keyFn, barClass, maxRows = 5) {
     .join("");
 }
 
+function toLocalYMD(d) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function formatShortDM(ymd) {
+  const parts = String(ymd || "").split("-");
+  return parts.length === 3 ? `${parts[2]}.${parts[1]}` : "";
+}
+
+function getStatsDateWindow() {
+  if (state.statsDateMode === "today") {
+    const now = new Date();
+    const startMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+    const endMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    return { startMs, endMs, label: "Bugün" };
+  }
+  if (state.statsDateMode === "range" && state.statsDateStart && state.statsDateEnd) {
+    let s = state.statsDateStart;
+    let e = state.statsDateEnd;
+    if (s > e) [s, e] = [e, s];
+    const [sy, sm, sd] = s.split("-").map(Number);
+    const [ey, em, ed] = e.split("-").map(Number);
+    const startMs = new Date(sy, sm - 1, sd, 0, 0, 0, 0).getTime();
+    const endMs = new Date(ey, em - 1, ed, 23, 59, 59, 999).getTime();
+    return { startMs, endMs, label: `${formatShortDM(s)} - ${formatShortDM(e)}` };
+  }
+  return null;
+}
+
+function syncStatsDateButtons() {
+  const bRange = $("btn-stats-date-range");
+  const bToday = $("btn-stats-today");
+  const bAll = $("btn-stats-all");
+  if (bRange) {
+    bRange.classList.toggle("active", state.statsDateMode === "range");
+    const win = state.statsDateMode === "range" ? getStatsDateWindow() : null;
+    bRange.textContent = win ? `Tarih: ${win.label}` : "Tarih Seç";
+  }
+  if (bToday) bToday.classList.toggle("active", state.statsDateMode === "today");
+  if (bAll) bAll.classList.toggle("active", state.statsDateMode === "all");
+}
+
 function renderStatsView() {
-  const totalJobs = state.allJobs.length;
+  syncStatsDateButtons();
+  const win = getStatsDateWindow();
+  const inWindow = (iso) => {
+    if (!win) return true;
+    const ms = new Date(iso).getTime();
+    return !Number.isNaN(ms) && ms >= win.startMs && ms <= win.endMs;
+  };
+
   const appliedJobs = state.allJobs
-    .filter((j) => j.status === "applied")
+    .filter((j) => j.status === "applied" && inWindow(getJobCallbackInfo(j).appliedAt))
     .sort((a, b) =>
       String(a.company_name || "").localeCompare(String(b.company_name || ""), "tr", { sensitivity: "base" })
     );
 
-  const laterCount = state.allJobs.filter((j) => j.status === "later").length;
-  const dismissedCount = state.allJobs.filter((j) => j.status === "dismissed").length;
-  const newCount = state.allJobs.filter((j) => j.status === "new").length;
+  const appliedIdSet = new Set(appliedJobs.map((j) => String(j.id)));
+  const scopedJobs = win
+    ? state.allJobs.filter((j) => inWindow(j.created_at) || appliedIdSet.has(String(j.id)))
+    : state.allJobs;
+
+  const totalJobs = scopedJobs.length;
+  const laterCount = scopedJobs.filter((j) => j.status === "later").length;
+  const dismissedCount = scopedJobs.filter((j) => j.status === "dismissed").length;
+  const newCount = scopedJobs.filter((j) => j.status === "new").length;
 
   const appliedCount = appliedJobs.length;
   const repliedJobs = appliedJobs.filter((j) => getJobCallbackInfo(j).replied);
@@ -1118,7 +1397,7 @@ function renderStatsView() {
   const oneInReply = repliedCount > 0 ? Math.round(appliedCount / repliedCount) : null;
   const oneInInterview = interviewCount > 0 ? Math.round(appliedCount / interviewCount) : null;
 
-  const avgAll = avgScore(state.allJobs);
+  const avgAll = avgScore(scopedJobs);
   const avgApplied = avgScore(appliedJobs);
   const avgReplied = avgScore(repliedJobs);
   const avgInterview = avgScore(interviewJobs);
@@ -1206,7 +1485,7 @@ function renderStatsView() {
 
   const listEl = $("stats-applied-list");
   if (!appliedJobs.length) {
-    listEl.innerHTML = `<div class="empty-state">Henüz "Başvurdum" olarak işaretlenmiş ilan yok.</div>`;
+    listEl.innerHTML = `<div class="empty-state">${win ? `Seçilen dönem (${escapeHtml(win.label)}) için başvuru kaydı bulunamadı.` : `Henüz "Başvurdum" olarak işaretlenmiş ilan yok.`}</div>`;
   } else {
     listEl.innerHTML = appliedJobs
       .map((job) => {
@@ -1700,12 +1979,34 @@ document.querySelectorAll(".status-tab-btn").forEach((tabBtn) => {
   });
 });
 
+function updateSelectVisibleBtnLabel() {
+  const btn = $("btn-select-visible-jobs");
+  if (!btn) return;
+  const boxes = Array.from(document.querySelectorAll("#all-jobs-list .job-checkbox"));
+  const allChecked = boxes.length > 0 && boxes.every((cb) => cb.checked);
+  btn.textContent = allChecked ? "Seçimi Kaldır" : "Şu Andakileri Seç";
+}
+
+function updateLaterWaitingNotice() {
+  const notice = $("later-waiting-notice");
+  if (!notice) return;
+  const laterCount = state.allJobs.filter((j) => j.status === "later").length;
+  if (laterCount > 0) {
+    notice.textContent = `${laterCount} ilan sizi bekliyor`;
+    notice.classList.remove("hidden");
+  } else {
+    notice.textContent = "";
+    notice.classList.add("hidden");
+  }
+}
+
 async function loadAllJobsAndRender() {
   const { data, error } = await sb
     .from("jobs")
     .select("*")
     .order("ai_score", { ascending: false })
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(500);
 
   if (error) return;
@@ -1750,16 +2051,26 @@ function applyAllJobsFilters() {
   if (sort === "score_desc") {
     list = [...list].sort((a, b) => {
       const diff = Number(b.ai_score || 0) - Number(a.ai_score || 0);
-      return diff !== 0 ? diff : new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      if (diff !== 0) return diff;
+      const tDiff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      return tDiff !== 0 ? tDiff : Number(b.id || 0) - Number(a.id || 0);
     });
   } else if (sort === "score_asc") {
-    list = [...list].sort((a, b) => Number(a.ai_score || 0) - Number(b.ai_score || 0));
+    list = [...list].sort((a, b) => {
+      const diff = Number(a.ai_score || 0) - Number(b.ai_score || 0);
+      return diff !== 0 ? diff : Number(b.id || 0) - Number(a.id || 0);
+    });
   } else if (sort === "date_desc") {
-    list = [...list].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    list = [...list].sort((a, b) => {
+      const tDiff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      return tDiff !== 0 ? tDiff : Number(b.id || 0) - Number(a.id || 0);
+    });
   }
 
   $("all-jobs-count").textContent = `${list.length} ilan`;
+  updateLaterWaitingNotice();
   renderJobCards($("all-jobs-list"), list, { selectable: true });
+  updateSelectVisibleBtnLabel();
 }
 
 $("filter-search").addEventListener("input", applyAllJobsFilters);
@@ -1882,13 +2193,13 @@ $("btn-copy-5m-logs").addEventListener("click", () => {
     showToast("Kopyalanacak log bulunamadı.");
     return;
   }
-  const fiveMinAgo = Date.now() - 5 * 60 * 1000;
-  let recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= fiveMinAgo);
-  let label = "Son 5 dakikanın logları";
+  const oneHourAgo = Date.now() - 60 * 60 * 1000;
+  let recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= oneHourAgo);
+  let label = "Son 1 saatin logları";
   if (!recent.length) {
     const latestMs = new Date(state.allLogs[state.allLogs.length - 1].created_at).getTime();
-    recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= latestMs - 5 * 60 * 1000);
-    label = "En son aktif 5 dakikanın logları";
+    recent = state.allLogs.filter((r) => new Date(r.created_at).getTime() >= latestMs - 60 * 60 * 1000);
+    label = "En son aktif 1 saatin logları";
   }
   const text = recent
     .map((r) => `${formatDateTR(r.created_at)} [${r.module || "SYS"}] ${r.message || ""}`)
@@ -1926,6 +2237,68 @@ $("btn-confirm-ok").addEventListener("click", async () => {
   const fn = state.confirmCallback;
   closeConfirm();
   if (typeof fn === "function") await fn();
+});
+
+/* ==================== v6.9 EK KONTROLLER ==================== */
+$("btn-stats-all").addEventListener("click", () => {
+  state.statsDateMode = "all";
+  renderStatsView();
+});
+
+$("btn-stats-today").addEventListener("click", () => {
+  state.statsDateMode = "today";
+  renderStatsView();
+});
+
+$("btn-stats-date-range").addEventListener("click", () => {
+  const todayStr = toLocalYMD(new Date());
+  const weekAgoStr = toLocalYMD(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+  $("input-stats-start").value = state.statsDateStart || weekAgoStr;
+  $("input-stats-end").value = state.statsDateEnd || todayStr;
+  $("modal-stats-date").classList.remove("hidden");
+});
+
+$("btn-apply-stats-date").addEventListener("click", () => {
+  const startVal = $("input-stats-start").value;
+  const endVal = $("input-stats-end").value;
+  if (!startVal || !endVal) {
+    showToast("Lütfen başlangıç ve bitiş tarihlerini seç.");
+    return;
+  }
+  state.statsDateStart = startVal <= endVal ? startVal : endVal;
+  state.statsDateEnd = startVal <= endVal ? endVal : startVal;
+  state.statsDateMode = "range";
+  $("modal-stats-date").classList.add("hidden");
+  renderStatsView();
+});
+
+$("btn-select-visible-jobs").addEventListener("click", () => {
+  const boxes = Array.from(document.querySelectorAll("#all-jobs-list .job-checkbox"));
+  if (!boxes.length) {
+    showToast("Ekranda seçilecek ilan yok.");
+    return;
+  }
+  const shouldCheck = !boxes.every((cb) => cb.checked);
+  boxes.forEach((cb) => {
+    cb.checked = shouldCheck;
+  });
+  updateSelectVisibleBtnLabel();
+  showToast(shouldCheck ? `Ekrandaki ${boxes.length} ilan seçildi.` : "Seçim kaldırıldı.");
+});
+
+$("all-jobs-list").addEventListener("change", (e) => {
+  if (e.target.matches(".job-checkbox")) {
+    updateSelectVisibleBtnLabel();
+  }
+});
+
+$("btn-deleted-help").addEventListener("click", () => {
+  $("modal-deleted-help").classList.remove("hidden");
+});
+
+$("later-waiting-notice").addEventListener("click", () => {
+  const laterTab = document.querySelector('.status-tab-btn[data-status-filter="later"]');
+  if (laterTab) laterTab.click();
 });
 
 checkInitialSession();

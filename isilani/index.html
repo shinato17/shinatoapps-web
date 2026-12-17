@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>ERP Kariyer Radarı</title>
-  <link rel="stylesheet" href="style.css?v=6.8" />
+  <link rel="stylesheet" href="style.css?v=6.9" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -94,16 +94,16 @@
           </div>
         </div>
 
-        <!-- 5. Anahtar Kelimeler, LinkedIn Gönderileri & Dönüş İstatistiği -->
+        <!-- 5. Anahtar Kelimeler, LinkedIn Gönderileri & İstatistikler -->
         <div class="kw-linkedin-stack">
-          <button id="btn-open-keywords" class="outline-gray-btn full-btn tight-btn" type="button">
+          <button id="btn-open-keywords" class="outline-gray-btn full-btn" type="button">
             Anahtar Kelimeler
           </button>
-          <button id="btn-linkedin-posts" class="outline-linkedin-btn full-btn tight-btn" type="button" title="SAP, ERP ve Partner firmaların son 7 günlük LinkedIn gönderilerini 3 sekmede açar">
+          <button id="btn-linkedin-posts" class="outline-linkedin-btn full-btn" type="button" title="SAP, ERP ve Partner firmaların son 7 günlük LinkedIn gönderilerini 3 sekmede açar">
             LinkedIn Gönderileri (Son 7 Gün)
           </button>
-          <button id="btn-open-stats" class="outline-stats-btn full-btn tight-btn" type="button">
-            Dönüş İstatistiği
+          <button id="btn-open-stats" class="outline-stats-btn full-btn" type="button">
+            İstatistikler
           </button>
         </div>
 
@@ -137,11 +137,11 @@
 
     </main>
 
-    <!-- ==================== DÖNÜŞ İSTATİSTİĞİ SAYFASI ==================== -->
+    <!-- ==================== İSTATİSTİKLER SAYFASI ==================== -->
     <section id="view-stats" class="subpage hidden">
       <div class="subpage-header">
         <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
-        <h2>DÖNÜŞ İSTATİSTİĞİ</h2>
+        <h2>İSTATİSTİKLER</h2>
         <span id="stats-header-badge" class="badge-count">0 başvuru</span>
       </div>
 
@@ -149,8 +149,15 @@
         <!-- SOL: BAŞVURDUKLARIM (ŞİRKET İSMİNE GÖRE SIRALI) -->
         <section class="panel-box stats-list-panel">
           <div class="stats-panel-bar">
-            <span>Başvurduklarım (Şirket Adına Göre A→Z)</span>
-            <span id="stats-applied-subcount" class="muted-hint">0 kayıt</span>
+            <span class="stats-bar-title">Başvurduklarım (A→Z)</span>
+            <div class="stats-bar-right">
+              <div class="stats-date-tabs">
+                <button id="btn-stats-date-range" class="stats-date-btn" type="button">Tarih Seç</button>
+                <button id="btn-stats-today" class="stats-date-btn" type="button">Bugün</button>
+                <button id="btn-stats-all" class="stats-date-btn active" type="button">Genel</button>
+              </div>
+              <span id="stats-applied-subcount" class="muted-hint">0 şirket</span>
+            </div>
           </div>
           <div id="stats-applied-list" class="jobs-scroll"></div>
         </section>
@@ -163,58 +170,72 @@
     <!-- ==================== TÜM İLANLAR SAYFASI ==================== -->
     <section id="view-all-jobs" class="subpage hidden">
       <div class="subpage-header">
-        <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
+        <div class="subpage-header-left">
+          <button class="outline-gray-btn back-home-btn" type="button">← Ana Panel</button>
+          <button id="btn-select-visible-jobs" class="outline-yellow-btn" type="button">Şu Andakileri Seç</button>
+        </div>
         <h2>TÜM İLANLAR (1-10 Puan Dahil)</h2>
         <span id="all-jobs-count" class="badge-count">0 ilan</span>
       </div>
 
       <div id="all-jobs-list" class="panel-box subpage-body jobs-scroll"></div>
 
-      <div class="panel-box bottom-toolbar">
-        <input type="text" id="filter-search" placeholder="Unvan veya firma ara..." />
+      <div class="panel-box bottom-toolbar all-jobs-toolbar">
+        <!-- ÜST SATIR (ORTALANMIŞ): Puan Filtresi | Tüm Şehirler | Puan | Arama | Durumlar -->
+        <div class="all-jobs-toolbar-top">
+          <div id="score-filter-wrap" class="score-filter-wrap">
+            <button id="btn-score-filter" class="score-filter-btn" type="button">
+              <span>Puan Filtresi</span>
+              <span id="score-filter-badge" class="score-filter-badge">Tümü</span>
+              <span class="score-filter-arrow">▲</span>
+            </button>
 
-        <!-- SAHİBİNDEN TARZI YUKARI AÇILAN PUAN FİLTRESİ -->
-        <div id="score-filter-wrap" class="score-filter-wrap">
-          <button id="btn-score-filter" class="score-filter-btn" type="button">
-            <span>Puan Filtresi</span>
-            <span id="score-filter-badge" class="score-filter-badge">Tümü</span>
-            <span class="score-filter-arrow">▲</span>
-          </button>
-
-          <div id="score-filter-drawer" class="score-filter-drawer hidden">
-            <div class="score-drawer-title">Puan Seçimi (1–10)</div>
-            <div id="score-filter-options" class="score-drawer-list"></div>
-            <div class="score-drawer-actions">
-              <button id="btn-scores-select-all" class="score-drawer-btn-all" type="button">Tümünü Seç</button>
-              <button id="btn-scores-clear-all" class="score-drawer-btn-none" type="button">Hiçbirini Seçme</button>
+            <div id="score-filter-drawer" class="score-filter-drawer hidden">
+              <div class="score-drawer-title">Puan Seçimi (1–10)</div>
+              <div id="score-filter-options" class="score-drawer-list"></div>
+              <div class="score-drawer-actions">
+                <button id="btn-scores-select-all" class="score-drawer-btn-all" type="button">Tümünü Seç</button>
+                <button id="btn-scores-clear-all" class="score-drawer-btn-none" type="button">Hiçbirini Seçme</button>
+              </div>
             </div>
+          </div>
+
+          <select id="filter-city">
+            <option value="">Tüm Şehirler</option>
+          </select>
+
+          <select id="filter-sort">
+            <option value="score_desc">Puan (Yüksek → Düşük)</option>
+            <option value="date_desc">Tarih (En Yeni)</option>
+            <option value="score_asc">Puan (Düşük → Yüksek)</option>
+          </select>
+
+          <input type="text" id="filter-search" class="toolbar-search-input" placeholder="Unvan veya firma ara..." />
+
+          <div class="status-filter-group">
+            <button class="status-tab-btn active" data-status-filter="all" type="button">Tümü</button>
+            <button class="status-tab-btn tab-applied" data-status-filter="applied" type="button">Başvurduklarım</button>
+            <button class="status-tab-btn tab-later" data-status-filter="later" type="button">Sonraya Ertelediklerim</button>
+            <button class="status-tab-btn tab-dismissed" data-status-filter="dismissed" type="button">Boşverdiklerim</button>
           </div>
         </div>
 
-        <select id="filter-city">
-          <option value="">Tüm Şehirler</option>
-        </select>
-        <select id="filter-sort">
-          <option value="score_desc">Puan (Yüksek → Düşük)</option>
-          <option value="date_desc">Tarih (En Yeni)</option>
-          <option value="score_asc">Puan (Düşük → Yüksek)</option>
-        </select>
+        <!-- ALT SATIR: SOLDA AÇ/KAPA + ? | ORTADA SONRA BEKLEYENLER | SAĞDA SİLME -->
+        <div class="all-jobs-toolbar-bottom">
+          <div class="toolbar-toggle-group">
+            <div class="deleted-toggle-wrap">
+              <button id="btn-toggle-block-deleted" class="toggle-box-btn active" type="button">Silinen ilanları getirme</button>
+              <button id="btn-deleted-help" class="mini-help-q-btn" type="button" title="Silinen ilanlar nasıl çalışır?">?</button>
+            </div>
+            <button id="btn-toggle-visit-popup" class="toggle-box-btn active" type="button">İlana Git pop-up çıksın</button>
+          </div>
 
-        <!-- Durum Filtresi: Tümü / Başvurduklarım / Sonraya Ertelediklerim / Boşverdiklerim -->
-        <div class="status-filter-group">
-          <button class="status-tab-btn active" data-status-filter="all" type="button">Tümü</button>
-          <button class="status-tab-btn tab-applied" data-status-filter="applied" type="button">Başvurduklarım</button>
-          <button class="status-tab-btn tab-later" data-status-filter="later" type="button">Sonraya Ertelediklerim</button>
-          <button class="status-tab-btn tab-dismissed" data-status-filter="dismissed" type="button">Boşverdiklerim</button>
-        </div>
+          <button id="later-waiting-notice" class="later-waiting-notice hidden" type="button" title="Sonraya ertelenen ilanları görüntüle"></button>
 
-        <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
-        <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
-
-        <!-- Sağ tarafa yaslı yan yana kare aç/kapa butonları -->
-        <div class="toolbar-toggle-group push-right">
-          <button id="btn-toggle-block-deleted" class="toggle-box-btn active" type="button">Silinen ilanları getirme</button>
-          <button id="btn-toggle-visit-popup" class="toggle-box-btn active" type="button">İlana Git pop-up çıksın</button>
+          <div class="toolbar-delete-group">
+            <button id="btn-delete-selected" class="btn-red-solid" type="button">İlanları Sil</button>
+            <button id="btn-delete-all-jobs" class="btn-red-outline" type="button">Tüm İlanları Sil</button>
+          </div>
         </div>
       </div>
     </section>
@@ -232,7 +253,7 @@
       <div class="panel-box bottom-toolbar logs-bottom-toolbar">
         <div class="logs-toolbar-spacer"></div>
         <div class="logs-toolbar-center">
-          <button id="btn-copy-5m-logs" class="outline-yellow-btn" type="button">Son 5 Dakikayı Kopyala</button>
+          <button id="btn-copy-5m-logs" class="outline-yellow-btn" type="button">Son 1 Saati Kopyala</button>
           <button id="btn-clear-logs" class="btn-red-solid" type="button">Logları Sil</button>
         </div>
         <div class="logs-toolbar-right">
@@ -243,9 +264,9 @@
 
   </div>
 
-  <!-- ==================== POP-UP 1: İLANA GİT SONRASI İŞLEM ==================== -->
+  <!-- ==================== POP-UP 1: İLANA GİT SONRASI İŞLEM (DETAYLI) ==================== -->
   <div id="modal-visit-action" class="modal-backdrop hidden">
-    <div class="modal-window modal-narrow">
+    <div class="modal-window modal-visit-rich">
       <button class="modal-close-btn" data-close="modal-visit-action" type="button">✕</button>
       <h3 class="modal-title">Bu İlan İçin Ne Yaptın?</h3>
       <div id="visit-modal-job-info" class="visit-job-info"></div>
@@ -352,7 +373,42 @@
     </div>
   </div>
 
+  <!-- ==================== POP-UP 6: İSTATİSTİK TARİH ARALIĞI ==================== -->
+  <div id="modal-stats-date" class="modal-backdrop hidden">
+    <div class="modal-window modal-narrow">
+      <button class="modal-close-btn" data-close="modal-stats-date" type="button">✕</button>
+      <h3 class="modal-title">Tarih Aralığı Seç</h3>
+      <p class="muted-hint">Seçtiğin iki tarih arasındaki istatistikler ve başvurular listelenir.</p>
+      <div class="date-range-fields">
+        <label class="date-field-label">
+          <span>Başlangıç Tarihi</span>
+          <input type="date" id="input-stats-start" />
+        </label>
+        <label class="date-field-label">
+          <span>Bitiş Tarihi</span>
+          <input type="date" id="input-stats-end" />
+        </label>
+      </div>
+      <div class="confirm-actions">
+        <button class="outline-gray-btn" data-close="modal-stats-date" type="button">Vazgeç</button>
+        <button id="btn-apply-stats-date" class="outline-yellow-btn" type="button">Uygula</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP 7: SİLİNEN İLANLAR BİLGİ ==================== -->
+  <div id="modal-deleted-help" class="modal-backdrop hidden">
+    <div class="modal-window modal-narrow">
+      <button class="modal-close-btn" data-close="modal-deleted-help" type="button">✕</button>
+      <h3 class="modal-title">Silinen İlanları Getirme</h3>
+      <div class="help-content">
+        <p>Bu seçenek <strong>açıkken</strong> sildiğiniz ilanlar kalıcı kara listeye kaydedilir ve sonraki taramalarda tekrar karşınıza getirilmez.</p>
+        <p>Ancak Loglar sayfasından <strong>Sistemi Sıfırla</strong> işlemini yaparsanız silinen ilan geçmişi de temizlenir; bu durumda daha önce sildiğiniz ilanlar sonraki taramalarda yeniden gelebilir.</p>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=6.8"></script>
+  <script src="app.js?v=6.9"></script>
 </body>
 </html>
