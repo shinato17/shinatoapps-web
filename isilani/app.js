@@ -6,15 +6,22 @@ const VISIT_POPUP_STORAGE_KEY = "radar_visit_popup_enabled";
 const APPLY_NOTE_POPUP_STORAGE_KEY = "radar_apply_note_popup_enabled";
 const CALLBACK_META_STORAGE_KEY = "radar_callback_meta_v2";
 
-const LINKEDIN_WEEKLY_POST_URLS = [
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22ekip%20arkada%C5%9F%C4%B1%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22ar%C4%B1yoruz%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22SAP%22%20OR%20%22ERP%22)%20AND%20(%22yeti%C5%9Ftirilmek%20%C3%BCzere%22%20OR%20%22yeni%20mezun%22%20OR%20%22uzman%20yard%C4%B1mc%C4%B1s%C4%B1%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
-  "https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=(%22Detaysoft%22%20OR%20%22NTT%20DATA%22%20OR%20%22Solvia%22%20OR%20%22Renova%22%20OR%20%22MBIS%22%20OR%20%22Vektora%22%20OR%20%22Ko%C3%A7Sistem%22)%20AND%20(%22ar%C4%B1yoruz%22%20OR%20%22%C3%B6zge%C3%A7mi%C5%9F%22%20OR%20%22i%C5%9F%20ilan%C4%B1%22%20OR%20%22yeti%C5%9Ftirilmek%22)&origin=FACETED_SEARCH&sortBy=%22date_posted%22",
+const LINKEDIN_POST_EXCLUDE = 'NOT ("Senior" OR "Kıdemli" OR "Lead" OR "Müdür" OR "Director" OR "5+ yıl")';
+const LINKEDIN_WEEKLY_POST_QUERIES = [
+  `("SAP" OR "ERP" OR "İş Analisti") AND ("özgeçmiş" OR "ekip arkadaşı" OR "iş ilanı" OR "arıyoruz") ${LINKEDIN_POST_EXCLUDE}`,
+  `("SAP" OR "ERP" OR "Uygulama Destek") AND ("yetiştirilmek üzere" OR "yeni mezun" OR "uzman yardımcısı" OR "junior") ${LINKEDIN_POST_EXCLUDE}`,
+  `("Logo" OR "Nebim" OR "Mikro" OR "Netsis" OR "Canias" OR "IFS" OR "Odoo" OR "Uygulama Destek") AND ("arıyoruz" OR "özgeçmiş" OR "ekip arkadaşı" OR "iş ilanı" OR "yetiştirilmek üzere") ${LINKEDIN_POST_EXCLUDE}`,
+  `("Detaysoft" OR "NTT DATA" OR "Solvia" OR "Renova" OR "MBIS" OR "Vektora" OR "KoçSistem") AND ("arıyoruz" OR "özgeçmiş" OR "iş ilanı" OR "yetiştirilmek") ${LINKEDIN_POST_EXCLUDE}`,
 ];
+const LINKEDIN_WEEKLY_POST_URLS = LINKEDIN_WEEKLY_POST_QUERIES.map(
+  (q) =>
+    `https://www.linkedin.com/search/results/content/?datePosted=%22past-week%22&keywords=${encodeURIComponent(q)}&origin=FACETED_SEARCH&sortBy=%22date_posted%22`
+);
 
 const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "SAP", category: "erp" },
   { keyword: "SAP Business One", category: "erp" },
+  { keyword: "SAP Software", category: "erp" },
   { keyword: "ERP", category: "erp" },
   { keyword: "Logo", category: "erp" },
   { keyword: "Netsis", category: "erp" },
@@ -37,6 +44,11 @@ const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "İş Analisti", category: "role" },
   { keyword: "BT İş Analisti", category: "role" },
   { keyword: "Business Analyst", category: "role" },
+  { keyword: "Sistem Analisti", category: "role" },
+  { keyword: "İş Uygulamaları", category: "role" },
+  { keyword: "Süreç Geliştirme", category: "role" },
+  { keyword: "Süreç Analisti", category: "role" },
+  { keyword: "İş Analitiği", category: "role" },
   { keyword: "Veri Analisti", category: "role" },
   { keyword: "Data Analyst", category: "role" },
   { keyword: "Raporlama Uzmanı", category: "role" },
@@ -44,6 +56,7 @@ const DEFAULT_APPROVED_KEYWORDS = [
   { keyword: "Power BI", category: "role" },
   { keyword: "SAP Destek", category: "role" },
   { keyword: "IT Uzman Yardımcısı", category: "role" },
+  { keyword: "BT Uzman Yardımcısı", category: "role" },
   { keyword: "Uygulama Destek Uzmanı", category: "role" },
   { keyword: "Application Support", category: "role" },
 ];
@@ -1143,7 +1156,7 @@ $("btn-linkedin-posts").addEventListener("click", () => {
   if (opened < LINKEDIN_WEEKLY_POST_URLS.length) {
     showToast("Tarayıcı ekstra sekmeleri engelledi — adres çubuğundan pop-up izni ver.", 4200);
   } else {
-    showToast("3 haftalık LinkedIn gönderi araması açıldı.");
+    showToast(`${LINKEDIN_WEEKLY_POST_URLS.length} haftalık LinkedIn gönderi araması açıldı.`);
   }
 });
 
